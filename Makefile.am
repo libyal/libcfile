@@ -19,9 +19,9 @@ DPKG_FILES = \
 	dpkg/compat \
 	dpkg/control \
 	dpkg/copyright \
-	dpkg/rules \
 	dpkg/libcfile-dev.install \
 	dpkg/libcfile.install \
+	dpkg/rules \
 	dpkg/source/format
 
 GETTEXT_FILES = \
@@ -47,9 +47,9 @@ DISTCLEANFILES = \
 	config.log \
 	libcfile.pc \
 	libcfile.spec \
+	po/Makevars \
 	Makefile \
-	Makefile.in \
-	po/Makevars
+	Makefile.in
 
 pkgconfigdir = $(libdir)/pkgconfig
 

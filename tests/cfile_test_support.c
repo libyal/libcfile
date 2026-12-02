@@ -24,6 +24,11 @@
 #include <memory.h>
 #include <narrow_string.h>
 #include <types.h>
+#include <wide_string.h>
+
+#if defined( HAVE_FCNTL_H )
+#include <fcntl.h>
+#endif
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
 #include <stdlib.h>
@@ -37,10 +42,6 @@
 #include <sys/types.h>
 #endif
 
-#if defined( HAVE_FCNTL_H )
-#include <fcntl.h>
-#endif
-
 #if defined( HAVE_UNISTD_H )
 #include <unistd.h>
 #endif
@@ -49,6 +50,7 @@
 #include "cfile_test_libcerror.h"
 #include "cfile_test_libcfile.h"
 #include "cfile_test_macros.h"
+#include "cfile_test_memory.h"
 #include "cfile_test_unused.h"
 
 #include "../libcfile/libcfile_support.h"
@@ -288,10 +290,12 @@ int cfile_test_file_exists(
 		directory_length = narrow_string_length(
 		                    inaccessible_directory );
 
-		memory_copy(
-		 inaccessible_file,
-		 inaccessible_directory,
-		 directory_length );
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "memory_copy",
+		 memory_copy(
+		  inaccessible_file,
+		  inaccessible_directory,
+		  directory_length ) );
 
 		inaccessible_file[ directory_length ]     = '/';
 		inaccessible_file[ directory_length + 1 ] = 'f';
@@ -390,6 +394,36 @@ int cfile_test_file_exists(
 
 #endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) */
 
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
+
+	/* Test libcfile_file_exists with memset failing
+	 */
+	cfile_test_memset_attempts_before_fail = 0;
+
+	result = libcfile_file_exists(
+	          "TestFile",
+	          &error );
+
+	if( cfile_test_memset_attempts_before_fail != -1 )
+	{
+		cfile_test_memset_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) */
+
 	return( 1 );
 
 on_error:
@@ -415,6 +449,7 @@ on_error:
 		 inaccessible_directory );
 	}
 #endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) */
+
 	return( 0 );
 }
 
@@ -426,8 +461,25 @@ on_error:
 int cfile_test_file_exists_wide(
      void )
 {
-	libcerror_error_t *error = NULL;
-	int result               = 0;
+#if !defined( WINAPI )
+	wchar_t invalid_filename[ 2 ]     = { (wchar_t) 0xd800, 0 };
+#endif
+#if !defined( WINAPI ) && !defined( __MINGW32__ )
+	char inaccessible_directory[ 18 ] = {
+		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
+
+	char inaccessible_file[ 32 ]      = { 0 };
+	wchar_t wide_inaccessible[ 32 ]   = { 0 };
+#endif
+	libcerror_error_t *error          = NULL;
+	int result                        = 0;
+
+#if !defined( WINAPI ) && !defined( __MINGW32__ )
+	size_t character_index            = 0;
+	size_t directory_length           = 0;
+	int file_descriptor               = -1;
+	int with_directory                = 0;
+#endif
 
 	/* Test regular cases
 	 */
@@ -457,6 +509,168 @@ int cfile_test_file_exists_wide(
 	 "error",
 	 error );
 
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_exists_wide(
+	          L"TestFile",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_set_codepage(
+	          0,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if !defined( WINAPI ) && !defined( __MINGW32__ )
+	/* Test a file in a directory without access permission
+	 * On POSIX stat() fails with EACCES in this case
+	 * the file is expected to be reported as existing
+	 */
+	result = cfile_test_get_temporary_filename(
+	          inaccessible_directory,
+	          18,
+	          &error );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	with_directory = result;
+
+	if( with_directory != 0 )
+	{
+		/* Convert the temporary file into a directory
+		 */
+		result = libcfile_file_remove(
+		          inaccessible_directory,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = mkdir(
+		          inaccessible_directory,
+		          0700 );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		directory_length = narrow_string_length(
+		                    inaccessible_directory );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "memory_copy",
+		 memory_copy(
+		  inaccessible_file,
+		  inaccessible_directory,
+		  directory_length ) );
+
+		inaccessible_file[ directory_length ]     = '/';
+		inaccessible_file[ directory_length + 1 ] = 'f';
+		inaccessible_file[ directory_length + 2 ] = 0;
+
+		for( character_index = 0;
+		     character_index <= directory_length + 2;
+		     character_index++ )
+		{
+			wide_inaccessible[ character_index ] = (wchar_t) inaccessible_file[ character_index ];
+		}
+		file_descriptor = open(
+		                   inaccessible_file,
+		                   O_WRONLY | O_CREAT,
+		                   0600 );
+
+		CFILE_TEST_ASSERT_NOT_EQUAL_INT(
+		 "file_descriptor",
+		 file_descriptor,
+		 -1 );
+
+		close(
+		 file_descriptor );
+
+		chmod(
+		 inaccessible_directory,
+		 0 );
+
+		result = libcfile_file_exists_wide(
+		          wide_inaccessible,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		chmod(
+		 inaccessible_directory,
+		 0700 );
+
+		result = libcfile_file_remove(
+		          inaccessible_file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		rmdir(
+		 inaccessible_directory );
+
+		with_directory = 0;
+	}
+#endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) */
+
 	/* Test error cases
 	 */
 	result = libcfile_file_exists_wide(
@@ -475,6 +689,104 @@ int cfile_test_file_exists_wide(
 	libcerror_error_free(
 	 &error );
 
+#if !defined( WINAPI )
+	/* Test with an invalid wide character filename
+	 */
+	result = libcfile_file_exists_wide(
+	          invalid_filename,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* !defined( WINAPI ) */
+
+#if !defined( WINAPI ) && !defined( __MINGW32__ )
+	/* Test a file with an invalid path such as within a non-directory
+	 */
+	result = libcfile_file_exists_wide(
+	          L"TestFile/x",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) */
+
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
+
+	/* Test libcfile_file_exists_wide with malloc failing
+	 */
+	cfile_test_malloc_attempts_before_fail = 0;
+
+	result = libcfile_file_exists_wide(
+	          L"TestFile",
+	          &error );
+
+	if( cfile_test_malloc_attempts_before_fail != -1 )
+	{
+		cfile_test_malloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test libcfile_file_exists_wide with memset failing
+	 */
+	cfile_test_memset_attempts_before_fail = 0;
+
+	result = libcfile_file_exists_wide(
+	          L"TestFile",
+	          &error );
+
+	if( cfile_test_memset_attempts_before_fail != -1 )
+	{
+		cfile_test_memset_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) */
+
 	return( 1 );
 
 on_error:
@@ -483,6 +795,28 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
+#if !defined( WINAPI ) && !defined( __MINGW32__ )
+	if( with_directory != 0 )
+	{
+		chmod(
+		 inaccessible_directory,
+		 0700 );
+
+		if( inaccessible_file[ 0 ] != 0 )
+		{
+			libcfile_file_remove(
+			 inaccessible_file,
+			 NULL );
+		}
+		rmdir(
+		 inaccessible_directory );
+	}
+#endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) */
+
 	return( 0 );
 }
 
@@ -779,6 +1113,24 @@ int cfile_test_file_remove_wide(
 	libcerror_error_free(
 	 &error );
 
+	/* Test removing a non-existent file
+	 */
+	result = libcfile_file_remove_wide(
+	          L"bogus",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	return( 1 );
 
 on_error:
@@ -802,13 +1154,16 @@ on_error:
 int cfile_test_file_remove_wide_with_error_code(
      void )
 {
+#if !defined( WINAPI )
+	wchar_t invalid_filename[ 2 ]    = { (wchar_t) 0xd800, 0 };
+#endif
 	wchar_t temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
 
-	libcerror_error_t *error = NULL;
-	uint32_t error_code      = 0;
-	int result               = 0;
-	int with_temporary_file  = 0;
+	libcerror_error_t *error         = NULL;
+	uint32_t error_code              = 0;
+	int result                       = 0;
+	int with_temporary_file          = 0;
 
 	/* Test regular cases
 	 */
@@ -846,6 +1201,75 @@ int cfile_test_file_remove_wide_with_error_code(
 
 		with_temporary_file = 0;
 	}
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "memory_copy",
+	 memory_copy(
+	  temporary_filename,
+	  L"cfile_test_XXXXXX",
+	  sizeof( wchar_t ) * 18 ) );
+
+	result = cfile_test_get_temporary_filename_wide(
+	          temporary_filename,
+	          18,
+	          &error );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	with_temporary_file = result;
+
+	if( with_temporary_file != 0 )
+	{
+		result = libcfile_file_remove_wide_with_error_code(
+		          temporary_filename,
+		          &error_code,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		with_temporary_file = 0;
+	}
+	result = libcfile_set_codepage(
+	          0,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	/* Test error cases
 	 */
 	result = libcfile_file_remove_wide_with_error_code(
@@ -882,6 +1306,78 @@ int cfile_test_file_remove_wide_with_error_code(
 	libcerror_error_free(
 	 &error );
 
+	/* Test removing a non-existent file
+	 */
+	result = libcfile_file_remove_wide_with_error_code(
+	          L"bogus",
+	          &error_code,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if !defined( WINAPI )
+	/* Test with an invalid wide character filename
+	 */
+	result = libcfile_file_remove_wide_with_error_code(
+	          invalid_filename,
+	          &error_code,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* !defined( WINAPI ) */
+
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
+
+	/* Test libcfile_file_remove_wide_with_error_code with malloc failing
+	 */
+	cfile_test_malloc_attempts_before_fail = 0;
+
+	result = libcfile_file_remove_wide_with_error_code(
+	          L"bogus",
+	          &error_code,
+	          &error );
+
+	if( cfile_test_malloc_attempts_before_fail != -1 )
+	{
+		cfile_test_malloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) */
+
 	return( 1 );
 
 on_error:
@@ -890,6 +1386,10 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
 	if( with_temporary_file != 0 )
 	{
 		libcfile_file_remove_wide(

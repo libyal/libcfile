@@ -26,10 +26,6 @@
 #include <types.h>
 #include <wide_string.h>
 
-#if defined( HAVE_SYS_STAT_H )
-#include <sys/stat.h>
-#endif
-
 #if defined( HAVE_ERRNO_H )
 #include <errno.h>
 #endif
@@ -48,6 +44,10 @@
 
 #if defined( HAVE_SYS_IOCTL_H )
 #include <sys/ioctl.h>
+#endif
+
+#if defined( HAVE_SYS_STAT_H )
+#include <sys/stat.h>
 #endif
 
 #if defined( WINAPI )
@@ -128,7 +128,7 @@ int libcfile_file_initialize(
 		return( -1 );
 	}
 	internal_file = memory_allocate_structure(
-		         libcfile_internal_file_t );
+	                 libcfile_internal_file_t );
 
 	if( internal_file == NULL )
 	{
@@ -139,7 +139,7 @@ int libcfile_file_initialize(
 		 "%s: unable to create file.",
 		 function );
 
-		goto on_error;
+		return( -1 );
 	}
 	if( memory_set(
 	     internal_file,
@@ -153,7 +153,10 @@ int libcfile_file_initialize(
 		 "%s: unable to clear file.",
 		 function );
 
-		goto on_error;
+		memory_free(
+		 internal_file );
+
+		return( -1 );
 	}
 #if defined( WINAPI )
 	internal_file->handle = INVALID_HANDLE_VALUE;
@@ -163,14 +166,6 @@ int libcfile_file_initialize(
 	*file = (libcfile_file_t *) internal_file;
 
 	return( 1 );
-
-on_error:
-	if( internal_file != NULL )
-	{
-		memory_free(
-		 internal_file );
-	}
-	return( -1 );
 }
 
 /* Frees a file
@@ -271,7 +266,8 @@ int libcfile_file_open(
 
 typedef struct _FILE_ALIGNMENT_INFO FILE_ALIGNMENT_INFO;
 
-struct _FILE_ALIGNMENT_INFO {
+struct _FILE_ALIGNMENT_INFO
+{
 	ULONG AlignmentRequirement;
 };
 
@@ -1074,8 +1070,8 @@ int libcfile_file_open_wide_with_error_code(
 	struct stat file_statistics;
 #endif
 	libcfile_internal_file_t *internal_file = NULL;
-	static char *function                   = "libcfile_file_open_wide_with_error_code";
 	char *narrow_filename                   = NULL;
+	static char *function                   = "libcfile_file_open_wide_with_error_code";
 	size_t filename_size                    = 0;
 	size_t narrow_filename_size             = 0;
 	int file_io_flags                       = 0;
@@ -1219,11 +1215,6 @@ int libcfile_file_open_wide_with_error_code(
 	                             file_io_flags,
 	                             0644 );
 
-	memory_free(
-	 narrow_filename );
-
-	narrow_filename = NULL;
-
 	if( internal_file->descriptor == -1 )
 	{
 		*error_code = (uint32_t) errno;
@@ -1235,9 +1226,9 @@ int libcfile_file_open_wide_with_error_code(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_IO,
 				 LIBCERROR_IO_ERROR_ACCESS_DENIED,
-				 "%s: access denied to file: %" PRIs_SYSTEM ".",
+				 "%s: access denied to file: %s.",
 				 function,
-				 filename );
+				 narrow_filename );
 
 				break;
 
@@ -1246,9 +1237,9 @@ int libcfile_file_open_wide_with_error_code(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_IO,
 				 LIBCERROR_IO_ERROR_INVALID_RESOURCE,
-				 "%s: no such file: %" PRIs_SYSTEM ".",
+				 "%s: no such file: %s.",
 				 function,
-				 filename );
+				 narrow_filename );
 
 				break;
 
@@ -1258,14 +1249,18 @@ int libcfile_file_open_wide_with_error_code(
 				 LIBCERROR_ERROR_DOMAIN_IO,
 				 LIBCERROR_IO_ERROR_OPEN_FAILED,
 				 *error_code,
-				 "%s: unable to open file: %" PRIs_SYSTEM ".",
+				 "%s: unable to open file: %s.",
 				 function,
-				 filename );
+				 narrow_filename );
 
 				break;
 		}
 		goto on_error;
 	}
+	memory_free(
+	 narrow_filename );
+
+	narrow_filename = NULL;
 #if defined( __FreeBSD__ ) || defined( __NetBSD__ ) || defined( __OpenBSD__ )
 	if( fstat(
 	     internal_file->descriptor,
@@ -1312,6 +1307,9 @@ int libcfile_file_open_wide_with_error_code(
 
 		goto on_error;
 	}
+	internal_file->access_flags   = access_flags;
+	internal_file->current_offset = 0;
+
 	return( 1 );
 
 on_error:
@@ -1529,8 +1527,8 @@ ssize_t libcfile_internal_file_read_buffer_at_offset_with_error_code(
 {
 	OVERLAPPED overlapped_data;
 
-	static char *function  = "libcfile_internal_file_read_buffer_at_offset_with_error_code";
 	OVERLAPPED *overlapped = NULL;
+	static char *function  = "libcfile_internal_file_read_buffer_at_offset_with_error_code";
 	DWORD read_count       = 0;
 	BOOL io_pending        = FALSE;
 	BOOL result            = FALSE;
@@ -1623,18 +1621,18 @@ ssize_t libcfile_internal_file_read_buffer_at_offset_with_error_code(
 	}
 #if ( WINVER <= 0x0500 )
 	result = libcfile_ReadFile(
-		  internal_file->handle,
-		  buffer,
-		  (DWORD) size,
-		  &read_count,
-		  overlapped );
+	          internal_file->handle,
+	          buffer,
+	          (DWORD) size,
+	          &read_count,
+	          overlapped );
 #else
 	result = ReadFile(
-		  internal_file->handle,
-		  (VOID *) buffer,
-		  (DWORD) size,
-		  &read_count,
-		  overlapped );
+	          internal_file->handle,
+	          (VOID *) buffer,
+	          (DWORD) size,
+	          &read_count,
+	          overlapped );
 #endif
 	if( result == 0 )
 	{
@@ -1665,16 +1663,16 @@ ssize_t libcfile_internal_file_read_buffer_at_offset_with_error_code(
 	{
 #if ( WINVER <= 0x0500 )
 		result = libcfile_GetOverlappedResult(
-			  internal_file->handle,
-			  overlapped,
-			  &read_count,
-			  TRUE );
+		          internal_file->handle,
+		          overlapped,
+		          &read_count,
+		          TRUE );
 #else
 		result = GetOverlappedResult(
-			  internal_file->handle,
-			  overlapped,
-			  &read_count,
-			  TRUE );
+		          internal_file->handle,
+		          overlapped,
+		          &read_count,
+		          TRUE );
 #endif
 		if( result == 0 )
 		{
@@ -3203,11 +3201,12 @@ int libcfile_file_get_offset(
 #define IOCTL_DISK_GET_LENGTH_INFO \
 	CTL_CODE( IOCTL_DISK_BASE, 0x0017, METHOD_BUFFERED, FILE_READ_ACCESS )
 
-typedef struct
+typedef struct _GET_LENGTH_INFORMATION GET_LENGTH_INFORMATION;
+
+struct _GET_LENGTH_INFORMATION
 {
 	LARGE_INTEGER Length;
-}
-GET_LENGTH_INFORMATION;
+};
 
 #endif /* !defined( IOCTL_DISK_GET_LENGTH_INFO ) */
 
@@ -3421,18 +3420,17 @@ int libcfile_internal_file_get_size(
 {
 	struct stat file_statistics;
 
+#if !defined( DIOCGMEDIASIZE ) && defined( DIOCGDINFO )
+	struct disklabel disk_label;
+#endif
 	static char *function     = "libcfile_internal_file_get_size";
-	size64_t safe_size        = 0;
-	ssize_t read_count        = 0;
 	off64_t current_offset    = 0;
 	off64_t offset            = 0;
+	size64_t safe_size        = 0;
+	ssize_t read_count        = 0;
 
 #if defined( BLKGETSIZE64 ) || defined( DIOCGMEDIASIZE ) || defined( DIOCGDINFO ) || ( defined( DKIOCGETBLOCKCOUNT ) && defined( DKIOCGETBLOCKSIZE ) )
 	uint32_t error_code       = 0;
-#endif
-
-#if !defined( DIOCGMEDIASIZE ) && defined( DIOCGDINFO )
-	struct disklabel disk_label;
 #endif
 #if defined( DKIOCGETBLOCKCOUNT ) && defined( DKIOCGETBLOCKSIZE )
 	uint64_t block_count      = 0;
@@ -3684,7 +3682,7 @@ int libcfile_internal_file_get_size(
 				if( libcnotify_verbose != 0 )
 				{
 					libcnotify_printf(
-					 "%s: block size: %" PRIu32 " block count: %" PRIu64 " ",
+					 "%s: block size: %" PRIu32 " block count: %" PRIu64 "\n",
 					 function,
 					 bytes_per_sector,
 					 block_count );
@@ -3703,7 +3701,7 @@ int libcfile_internal_file_get_size(
 			if( libcfile_file_get_offset(
 			     (libcfile_file_t *) internal_file,
 			     &current_offset,
-			     error ) != 1  )
+			     error ) != 1 )
 			{
 				libcerror_error_set(
 				 error,
@@ -3716,9 +3714,9 @@ int libcfile_internal_file_get_size(
 			}
 			offset = libcfile_file_seek_offset(
 			          (libcfile_file_t *) internal_file,
-				  0,
-				  SEEK_END,
-				  error );
+			          0,
+			          SEEK_END,
+			          error );
 
 			if( offset == -1 )
 			{
@@ -3735,9 +3733,9 @@ int libcfile_internal_file_get_size(
 
 			offset = libcfile_file_seek_offset(
 			          (libcfile_file_t *) internal_file,
-				  current_offset,
-				  SEEK_SET,
-				  error );
+			          current_offset,
+			          SEEK_SET,
+			          error );
 
 			if( offset == -1 )
 			{
@@ -3855,7 +3853,8 @@ int libcfile_file_is_device(
 
 		return( -1 );
 	}
-/* TODO what about FILE_ATTRIBUTE_DEVICE using GetFileAttributes() */
+	/* TODO what about FILE_ATTRIBUTE_DEVICE using GetFileAttributes()
+	 */
 
 	/* Use the GetFileType function to rule out certain file types
 	 * like pipes, sockets, etc.
@@ -4115,7 +4114,8 @@ ssize_t libcfile_internal_file_io_control_read_with_error_code(
 	{
 		*error_code = (uint32_t) GetLastError();
 
-		/* TODO: handle if( *error_code == ERROR_MORE_DATA ) */
+		/* TODO: handle if( *error_code == ERROR_MORE_DATA )
+		 */
 
 		libcerror_system_set_error(
 		 error,
@@ -4231,7 +4231,7 @@ ssize_t libcfile_file_io_control_read(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_IO,
 		 LIBCERROR_IO_ERROR_IOCTL_FAILED,
-		 "%s: unable to to IO control device.",
+		 "%s: unable to IO control device.",
 		 function );
 
 		return( -1 );
@@ -4285,7 +4285,7 @@ ssize_t libcfile_file_io_control_read_with_error_code(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_IO,
 		 LIBCERROR_IO_ERROR_IOCTL_FAILED,
-		 "%s: unable to to IO control device.",
+		 "%s: unable to IO control device.",
 		 function );
 
 		return( -1 );
@@ -4309,7 +4309,7 @@ ssize_t libcfile_file_io_control_read_with_error_code(
 #define POSIX_FADV_SEQUENTIAL		2
 #endif
 
-#endif /* #if defined( HAVE_POSIX_FADVISE ) && !defined( WINAPI ) */
+#endif /* defined( HAVE_POSIX_FADVISE ) && !defined( WINAPI ) */
 
 /* Sets the expected access behavior so the system can optimize the access
  * Returns 1 if successful or -1 on error
@@ -4473,10 +4473,10 @@ int libcfile_internal_file_determine_block_size(
 #if defined( WINAPI )
 #if ( WINVER >= 0x0600 )
 	result = GetFileInformationByHandleEx(
-		  internal_file->handle,
-		  FileAlignmentInfo,
-		  (void *) &file_alignment_information,
-		  (DWORD) sizeof( FILE_ALIGNMENT_INFO ) );
+	          internal_file->handle,
+	          FileAlignmentInfo,
+	          (void *) &file_alignment_information,
+	          (DWORD) sizeof( FILE_ALIGNMENT_INFO ) );
 
 	if( result == FALSE )
 	{
@@ -4521,14 +4521,14 @@ int libcfile_internal_file_determine_block_size(
 	}
 #else
 	result = DeviceIoControl(
-		  internal_file->handle,
-		  IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
-		  NULL,
-		  0,
-		  &disk_geometry_extended,
-		  (DWORD) sizeof( DISK_GEOMETRY_EX ),
-		  &response_count,
-		  NULL );
+	          internal_file->handle,
+	          IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
+	          NULL,
+	          0,
+	          &disk_geometry_extended,
+	          (DWORD) sizeof( DISK_GEOMETRY_EX ),
+	          &response_count,
+	          NULL );
 
 	if( result == FALSE )
 	{
@@ -4598,14 +4598,14 @@ int libcfile_internal_file_determine_block_size(
 		/* A floppy device does not support IOCTL_DISK_GET_DRIVE_GEOMETRY_EX
 		 */
 		result = DeviceIoControl(
-			  internal_file->handle,
-			  IOCTL_DISK_GET_DRIVE_GEOMETRY,
-			  NULL,
-			  0,
-			  &disk_geometry,
-			  sizeof( DISK_GEOMETRY ),
-			  &response_count,
-			  NULL );
+		          internal_file->handle,
+		          IOCTL_DISK_GET_DRIVE_GEOMETRY,
+		          NULL,
+		          0,
+		          &disk_geometry,
+		          sizeof( DISK_GEOMETRY ),
+		          &response_count,
+		          NULL );
 
 		if( result == FALSE )
 		{
@@ -4672,14 +4672,14 @@ int libcfile_internal_file_determine_block_size(
 
 #elif defined( BLKSSZGET )
 	read_count = libcfile_internal_file_io_control_read_with_error_code(
-		      internal_file,
-		      BLKSSZGET,
-		      NULL,
-		      0,
-		      (uint8_t *) &bytes_per_sector,
-		      4,
-		      &error_code,
-		      error );
+	              internal_file,
+	              BLKSSZGET,
+	              NULL,
+	              0,
+	              (uint8_t *) &bytes_per_sector,
+	              4,
+	              &error_code,
+	              error );
 
 	if( read_count == -1 )
 	{
@@ -4706,14 +4706,14 @@ int libcfile_internal_file_determine_block_size(
 	}
 #elif defined( DIOCGSECTORSIZE )
 	read_count = libcfile_internal_file_io_control_read_with_error_code(
-		      internal_file,
-		      DIOCGSECTORSIZE,
-		      NULL,
-		      0,
-		      (uint8_t *) &bytes_per_sector,
-		      sizeof( u_int ),
-		      &error_code,
-		      error );
+	              internal_file,
+	              DIOCGSECTORSIZE,
+	              NULL,
+	              0,
+	              (uint8_t *) &bytes_per_sector,
+	              sizeof( u_int ),
+	              &error_code,
+	              error );
 
 	if( read_count == -1 )
 	{
@@ -4763,14 +4763,14 @@ int libcfile_internal_file_determine_block_size(
 	}
 #elif defined( DKIOCGETBLOCKSIZE )
 	read_count = libcfile_internal_file_io_control_read_with_error_code(
-		      internal_file,
-		      DKIOCGETBLOCKSIZE,
-		      NULL,
-		      0,
-		      (uint8_t *) &bytes_per_sector,
-		      4,
-		      &error_code,
-		      error );
+	              internal_file,
+	              DKIOCGETBLOCKSIZE,
+	              NULL,
+	              0,
+	              (uint8_t *) &bytes_per_sector,
+	              4,
+	              &error_code,
+	              error );
 
 	if( read_count == -1 )
 	{

@@ -46,7 +46,7 @@ int cfile_test_libcfile_CloseHandle(
 
 	/* Test regular cases
 	 */
-#ifdef TODO
+#if defined( TODO )
 	library_handle = LoadLibrary(
 	                  _SYSTEM_STRING( "kernel32.dll" ) );
 
@@ -415,8 +415,6 @@ on_error:
 int cfile_test_libcfile_GetFileType(
      void )
 {
-	LARGE_INTEGER file_size_large_integer;
-
 	DWORD result = FILE_TYPE_UNKNOWN;
 
 	/* Test error cases
@@ -424,10 +422,10 @@ int cfile_test_libcfile_GetFileType(
 	result = libcfile_GetFileType(
 	          NULL );
 
-	CFILE_TEST_ASSERT_EQUAL_INT(
+	CFILE_TEST_ASSERT_EQUAL_UINT32(
 	 "result",
-	 result,
-	 FILE_TYPE_UNKNOWN );
+	 (uint32_t) result,
+	 (uint32_t) FILE_TYPE_UNKNOWN );
 
 	return( 1 );
 

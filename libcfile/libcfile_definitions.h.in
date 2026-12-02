@@ -19,8 +19,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#if !defined( LIBCFILE_INTERNAL_DEFINITIONS_H )
-#define LIBCFILE_INTERNAL_DEFINITIONS_H
+#if !defined( _LIBCFILE_INTERNAL_DEFINITIONS_H )
+#define _LIBCFILE_INTERNAL_DEFINITIONS_H
 
 #include <common.h>
 #include <types.h>
@@ -78,16 +78,16 @@ enum LIBCFILE_ACCESS_BEHAVIOR
 #if defined( WINAPI )
 
 #if defined( _MSC_VER )
-#define  LIBCFILE_LARGE_INTEGER_ZERO			{ 0, 0 }
+#define LIBCFILE_LARGE_INTEGER_ZERO			{ 0, 0 }
 
 #elif defined( __BORLANDC__ )
-#define  LIBCFILE_LARGE_INTEGER_ZERO			{ 0 }
+#define LIBCFILE_LARGE_INTEGER_ZERO			{ 0 }
 
 #elif defined( __CYGWIN__ )
-#define  LIBCFILE_LARGE_INTEGER_ZERO			{ { 0, 0 } }
+#define LIBCFILE_LARGE_INTEGER_ZERO			{ { 0, 0 } }
 
 #elif defined( __MINGW32__ )
-#define  LIBCFILE_LARGE_INTEGER_ZERO			{ { 0, 0 } }
+#define LIBCFILE_LARGE_INTEGER_ZERO			{ { 0, 0 } }
 
 #endif
 
@@ -97,5 +97,5 @@ enum LIBCFILE_ACCESS_BEHAVIOR
 
 #endif /* defined( WINAPI ) */
 
-#endif
+#endif /* !defined( _LIBCFILE_INTERNAL_DEFINITIONS_H ) */
 

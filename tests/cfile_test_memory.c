@@ -21,14 +21,22 @@
 
 #include <common.h>
 
-#if defined( HAVE_STDLIB_H ) || defined( WINAPI )
-#include <stdlib.h>
+#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ )
+#if !defined( __USE_GNU )
+#define __USE_GNU
+#define CFILE_TEST_DEFINITION_GNU
 #endif
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ )
-#define __USE_GNU
 #include <dlfcn.h>
+
+#if defined( CFILE_TEST_DEFINITION_GNU )
 #undef __USE_GNU
+#undef CFILE_TEST_DEFINITION_GNU
+#endif
+#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) */
+
+#if defined( HAVE_STDLIB_H ) || defined( WINAPI )
+#include <stdlib.h>
 #endif
 
 #include "cfile_test_memory.h"
@@ -74,8 +82,11 @@ void *malloc(
 	return( ptr );
 }
 
-static void *(*cfile_test_real_memcpy)(void *, const void *, size_t) = NULL;
 int cfile_test_memcpy_attempts_before_fail                           = -1;
+
+#if defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY )
+
+static void *(*cfile_test_real_memcpy)(void *, const void *, size_t) = NULL;
 
 /* Custom memcpy for testing memory error cases
  * Note this function might fail if compiled with optimization and as a shared library
@@ -115,8 +126,13 @@ void *memcpy(
 	return( destination );
 }
 
-static void *(*cfile_test_real_memset)(void *, int, size_t) = NULL;
+#endif /* defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY ) */
+
 int cfile_test_memset_attempts_before_fail                  = -1;
+
+#if defined( OPTIMIZATION_DISABLED )
+
+static void *(*cfile_test_real_memset)(void *, int, size_t) = NULL;
 
 /* Custom memset for testing memory error cases
  * Note this function might fail if compiled with optimization and as a shared library
@@ -155,6 +171,8 @@ void *memset(
 
 	return( ptr );
 }
+
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 
 static void *(*cfile_test_real_realloc)(void *, size_t) = NULL;
 int cfile_test_realloc_attempts_before_fail             = -1;

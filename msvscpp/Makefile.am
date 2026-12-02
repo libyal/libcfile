@@ -6,11 +6,11 @@ MSVSCPP_FILES = \
 	cfile_test_system_string/cfile_test_system_string.vcproj \
 	cfile_test_winapi/cfile_test_winapi.vcproj \
 	libcerror/libcerror.vcproj \
+	libcfile.sln \
 	libcfile/libcfile.vcproj \
 	libclocale/libclocale.vcproj \
 	libcnotify/libcnotify.vcproj \
-	libuna/libuna.vcproj \
-	libcfile.sln
+	libuna/libuna.vcproj
 
 EXTRA_DIST = \
 	$(MSVSCPP_FILES)

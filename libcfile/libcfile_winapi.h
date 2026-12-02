@@ -93,7 +93,7 @@ DWORD libcfile_GetFileType(
        HANDLE file_handle );
 
 DWORD libcfile_GetFileAttributesA(
-        LPCSTR filename );
+       LPCSTR filename );
 
 #if defined( HAVE_WIDE_CHARACTER_TYPE )
 

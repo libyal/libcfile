@@ -59,13 +59,13 @@ BOOL libcfile_CloseHandle(
 		return( FALSE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "CloseHandle" );
+	            library_handle,
+	            (LPCSTR) "CloseHandle" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  file_handle );
+		          file_handle );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free
@@ -106,8 +106,8 @@ HANDLE libcfile_CreateFileA(
 		return( INVALID_HANDLE_VALUE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "CreateFileA" );
+	            library_handle,
+	            (LPCSTR) "CreateFileA" );
 
 	if( function != NULL )
 	{
@@ -164,8 +164,8 @@ HANDLE libcfile_CreateFileW(
 		return( INVALID_HANDLE_VALUE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "CreateFileW" );
+	            library_handle,
+	            (LPCSTR) "CreateFileW" );
 
 	if( function != NULL )
 	{
@@ -227,16 +227,16 @@ BOOL libcfile_GetOverlappedResult(
 		return( FALSE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "GetOverlappedResult" );
+	            library_handle,
+	            (LPCSTR) "GetOverlappedResult" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  file_handle,
-			  overlapped,
-			  read_count,
-			  wait_io_complete );
+		          file_handle,
+		          overlapped,
+		          read_count,
+		          wait_io_complete );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free
@@ -283,17 +283,17 @@ BOOL libcfile_ReadFile(
 		return( FALSE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "ReadFile" );
+	            library_handle,
+	            (LPCSTR) "ReadFile" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  file_handle,
-			  buffer,
-			  read_size,
-			  read_count,
-			  overlapped );
+		          file_handle,
+		          buffer,
+		          read_size,
+		          read_count,
+		          overlapped );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free
@@ -340,17 +340,17 @@ BOOL libcfile_WriteFile(
 		return( FALSE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "WriteFile" );
+	            library_handle,
+	            (LPCSTR) "WriteFile" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  file_handle,
-			  buffer,
-			  write_size,
-			  write_count,
-			  overlapped );
+		          file_handle,
+		          buffer,
+		          write_size,
+		          write_count,
+		          overlapped );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free
@@ -364,7 +364,7 @@ BOOL libcfile_WriteFile(
 }
 
 #if !defined( INVALID_SET_FILE_POINTER )
-#define INVALID_SET_FILE_POINTER	((LONG) -1)
+#define INVALID_SET_FILE_POINTER	( (LONG) -1 )
 #endif
 
 /* Cross Windows safe version of SetFilePointerEx
@@ -399,22 +399,22 @@ BOOL libcfile_SetFilePointerEx(
 		return( FALSE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "SetFilePointerEx" );
+	            library_handle,
+	            (LPCSTR) "SetFilePointerEx" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  file_handle,
-			  distance_to_move_large_integer,
-			  new_file_pointer_large_integer,
-			  move_method );
+		          file_handle,
+		          distance_to_move_large_integer,
+		          new_file_pointer_large_integer,
+		          move_method );
 	}
 	else
 	{
 		function = GetProcAddress(
-			    library_handle,
-			    (LPCSTR) "SetFilePointer" );
+		            library_handle,
+		            (LPCSTR) "SetFilePointer" );
 
 		if( function != NULL )
 		{
@@ -427,10 +427,10 @@ BOOL libcfile_SetFilePointerEx(
 #endif
 
 			distance_to_move_lower_long = function(
-						       file_handle,
-						       distance_to_move_lower_long,
-						       &distance_to_move_upper_long,
-						       move_method );
+			                               file_handle,
+			                               distance_to_move_lower_long,
+			                               &distance_to_move_upper_long,
+			                               move_method );
 
 			error_number = GetLastError();
 
@@ -483,13 +483,13 @@ BOOL libcfile_SetEndOfFile(
 		return( FALSE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "SetEndOfFile" );
+	            library_handle,
+	            (LPCSTR) "SetEndOfFile" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  file_handle );
+		          file_handle );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free
@@ -512,8 +512,8 @@ BOOL libcfile_GetFileSizeEx(
 	FARPROC function            = NULL;
 	HMODULE library_handle      = NULL;
 	DWORD error_number          = 0;
-	DWORD file_size_upper_dword = 0;
 	DWORD file_size_lower_dword = 0;
+	DWORD file_size_upper_dword = 0;
 	BOOL result                 = FALSE;
 
 	if( file_handle == NULL )
@@ -532,20 +532,20 @@ BOOL libcfile_GetFileSizeEx(
 		return( FALSE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "GetFileSizeEx" );
+	            library_handle,
+	            (LPCSTR) "GetFileSizeEx" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  file_handle,
-			  file_size_large_integer );
+		          file_handle,
+		          file_size_large_integer );
 	}
 	else
 	{
 		function = GetProcAddress(
-			    library_handle,
-			    (LPCSTR) "GetFileSize" );
+		            library_handle,
+		            (LPCSTR) "GetFileSize" );
 
 		if( function != NULL )
 		{
@@ -604,13 +604,13 @@ DWORD libcfile_GetFileType(
 		return( FILE_TYPE_UNKNOWN );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "GetFileType" );
+	            library_handle,
+	            (LPCSTR) "GetFileType" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  file_handle );
+		          file_handle );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free
@@ -649,13 +649,13 @@ DWORD libcfile_GetFileAttributesA(
 		return( INVALID_FILE_ATTRIBUTES );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "GetFileAttributesA" );
+	            library_handle,
+	            (LPCSTR) "GetFileAttributesA" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  filename );
+		          filename );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free
@@ -696,13 +696,13 @@ DWORD libcfile_GetFileAttributesW(
 		return( INVALID_FILE_ATTRIBUTES );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "GetFileAttributesW" );
+	            library_handle,
+	            (LPCSTR) "GetFileAttributesW" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  filename );
+		          filename );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free
@@ -743,13 +743,13 @@ BOOL libcfile_DeleteFileA(
 		return( FALSE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "DeleteFileA" );
+	            library_handle,
+	            (LPCSTR) "DeleteFileA" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  filename );
+		          filename );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free
@@ -790,13 +790,13 @@ BOOL libcfile_DeleteFileW(
 		return( FALSE );
 	}
 	function = GetProcAddress(
-		    library_handle,
-		    (LPCSTR) "DeleteFileW" );
+	            library_handle,
+	            (LPCSTR) "DeleteFileW" );
 
 	if( function != NULL )
 	{
 		result = function(
-			  filename );
+		          filename );
 	}
 	/* This call should be after using the function
 	 * in most cases kernel32.dll will still be available after free

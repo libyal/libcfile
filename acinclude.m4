@@ -9,9 +9,9 @@ AC_DEFUN([AX_LIBCFILE_CHECK_FUNC_POSIX_FADVISE],
   AS_IF(
     [test "x$ac_cv_func_posix_fadvise" = xyes],
     [AC_MSG_CHECKING(
-        [whether posix_fadvise can be linked])
+      [whether posix_fadvise can be linked])
 
-      SAVE_CFLAGS="$CFLAGS"
+      BACKUP_CFLAGS="$CFLAGS"
       CFLAGS="$CFLAGS -Wall -Werror"
       AC_LANG_PUSH(C)
 
@@ -21,12 +21,12 @@ AC_DEFUN([AX_LIBCFILE_CHECK_FUNC_POSIX_FADVISE],
           [[#if !defined( POSIX_FADV_SEQUENTIAL )
 #define POSIX_FADV_SEQUENTIAL 2
 #endif
-posix_fadvise( 0, 0, 0, POSIX_FADV_SEQUENTIAL )]] )],
-          [ac_cv_func_posix_fadvise=yes],
-          [ac_cv_func_posix_fadvise=no])
+posix_fadvise( 0, 0, 0, POSIX_FADV_SEQUENTIAL )]])],
+        [ac_cv_func_posix_fadvise=yes],
+        [ac_cv_func_posix_fadvise=no])
 
       AC_LANG_POP(C)
-      CFLAGS="$SAVE_CFLAGS"
+      CFLAGS="$BACKUP_CFLAGS"
 
       AS_IF(
         [test "x$ac_cv_func_posix_fadvise" = xyes],
@@ -35,9 +35,9 @@ posix_fadvise( 0, 0, 0, POSIX_FADV_SEQUENTIAL )]] )],
         AC_DEFINE(
           [HAVE_POSIX_FADVISE],
           [1],
-          [Define to 1 if you have the posix_fadvise function.]) ],
+          [Define to 1 if you have the posix_fadvise function.])],
         [AC_MSG_RESULT(
-          [no]) ])
+          [no])])
     ])
   ])
 

@@ -23,8 +23,8 @@
 #include <file_stream.h>
 #include <narrow_string.h>
 #include <system_string.h>
-#include <wide_string.h>
 #include <types.h>
+#include <wide_string.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
 #include <stdlib.h>
@@ -33,6 +33,7 @@
 #include "cfile_test_libcerror.h"
 #include "cfile_test_libcfile.h"
 #include "cfile_test_macros.h"
+#include "cfile_test_memory.h"
 #include "cfile_test_unused.h"
 
 #include "../libcfile/libcfile_system_string.h"
@@ -260,7 +261,38 @@ int cfile_test_system_string_copy_to_narrow_string(
 	libcerror_error_free(
 	 &error );
 
-/* TODO add test with failing system_string_copy */
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER )
+
+	/* Test libcfile_system_string_copy_to_narrow_string with memcpy failing
+	 */
+	cfile_test_memcpy_attempts_before_fail = 0;
+
+	result = libcfile_system_string_copy_to_narrow_string(
+	          _SYSTEM_STRING( "test string" ),
+	          12,
+	          narrow_string,
+	          32,
+	          &error );
+
+	if( cfile_test_memcpy_attempts_before_fail != -1 )
+	{
+		cfile_test_memcpy_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
 
 	return( 1 );
 
@@ -494,7 +526,38 @@ int cfile_test_system_string_copy_from_narrow_string(
 	libcerror_error_free(
 	 &error );
 
-/* TODO add test with failing system_string_copy */
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER )
+
+	/* Test libcfile_system_string_copy_from_narrow_string with memcpy failing
+	 */
+	cfile_test_memcpy_attempts_before_fail = 0;
+
+	result = libcfile_system_string_copy_from_narrow_string(
+	          system_string,
+	          32,
+	          "test string",
+	          12,
+	          &error );
+
+	if( cfile_test_memcpy_attempts_before_fail != -1 )
+	{
+		cfile_test_memcpy_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
 
 	return( 1 );
 
@@ -539,6 +602,54 @@ int cfile_test_system_string_size_to_wide_string(
 	 "error",
 	 error );
 
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_system_string_size_to_wide_string(
+	          _SYSTEM_STRING( "test string" ),
+	          12,
+	          &wide_string_size,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_EQUAL_SIZE(
+	 "wide_string_size",
+	 wide_string_size,
+	 (size_t) 12 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_set_codepage(
+	          0,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	/* Test error cases
 	 */
 	result = libcfile_system_string_size_to_wide_string(
@@ -603,6 +714,10 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
 	return( 0 );
 }
 
@@ -622,6 +737,50 @@ int cfile_test_system_string_copy_to_wide_string(
 	          12,
 	          wide_string,
 	          32,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_system_string_copy_to_wide_string(
+	          _SYSTEM_STRING( "test string" ),
+	          12,
+	          wide_string,
+	          32,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_set_codepage(
+	          0,
 	          &error );
 
 	CFILE_TEST_ASSERT_EQUAL_INT(
@@ -730,8 +889,6 @@ int cfile_test_system_string_copy_to_wide_string(
 	libcerror_error_free(
 	 &error );
 
-/* TODO add test with failing system_string_copy */
-
 	return( 1 );
 
 on_error:
@@ -740,6 +897,10 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
 	return( 0 );
 }
 
@@ -773,6 +934,54 @@ int cfile_test_system_string_size_from_wide_string(
 	 "error",
 	 error );
 
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_system_string_size_from_wide_string(
+	          L"test string",
+	          12,
+	          &system_string_size,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_EQUAL_SIZE(
+	 "system_string_size",
+	 system_string_size,
+	 (size_t) 12 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_set_codepage(
+	          0,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	/* Test error cases
 	 */
 	result = libcfile_system_string_size_from_wide_string(
@@ -837,6 +1046,10 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
 	return( 0 );
 }
 
@@ -856,6 +1069,50 @@ int cfile_test_system_string_copy_from_wide_string(
 	          32,
 	          L"test string",
 	          12,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_system_string_copy_from_wide_string(
+	          system_string,
+	          32,
+	          L"test string",
+	          12,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_set_codepage(
+	          0,
 	          &error );
 
 	CFILE_TEST_ASSERT_EQUAL_INT(
@@ -964,8 +1221,6 @@ int cfile_test_system_string_copy_from_wide_string(
 	libcerror_error_free(
 	 &error );
 
-/* TODO add test with failing system_string_copy */
-
 	return( 1 );
 
 on_error:
@@ -974,6 +1229,10 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
 	return( 0 );
 }
 

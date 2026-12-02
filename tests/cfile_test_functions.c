@@ -248,8 +248,8 @@ int cfile_test_get_wide_source(
      libcerror_error_t **error )
 {
 	static char *function   = "cfile_test_get_wide_source";
-	size_t wide_source_size = 0;
 	size_t source_length    = 0;
+	size_t wide_source_size = 0;
 
 #if !defined( HAVE_WIDE_SYSTEM_CHARACTER )
 	int result              = 0;
@@ -661,7 +661,7 @@ int cfile_test_get_temporary_filename_wide(
 		 "%s: unable to set narrow string.",
 		 function );
 
-		return( -1 );
+		goto on_error;
 	}
 	file_descriptor = mkstemp(
 	                   narrow_string );
@@ -736,7 +736,7 @@ int cfile_test_get_temporary_filename_wide(
 		 "%s: unable to set temporary filename.",
 		 function );
 
-		return( -1 );
+		goto on_error;
 	}
 	memory_free(
 	 narrow_string );

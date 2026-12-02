@@ -26,12 +26,12 @@
 #include <types.h>
 #include <wide_string.h>
 
-#if defined( HAVE_SYS_STAT_H )
-#include <sys/stat.h>
-#endif
-
 #if defined( HAVE_ERRNO_H )
 #include <errno.h>
+#endif
+
+#if defined( HAVE_SYS_STAT_H )
+#include <sys/stat.h>
 #endif
 
 #if defined( HAVE_UNISTD_H )
@@ -345,7 +345,7 @@ int libcfile_file_exists(
 				 LIBCERROR_ERROR_DOMAIN_IO,
 				 LIBCERROR_IO_ERROR_GENERIC,
 				 errno,
-				 "%s: unable to stat file: %" PRIs_SYSTEM ".",
+				 "%s: unable to stat file: %s.",
 				 function,
 				 filename );
 
@@ -459,7 +459,7 @@ int libcfile_file_exists_wide(
 					 LIBCERROR_ERROR_DOMAIN_IO,
 					 LIBCERROR_IO_ERROR_OPEN_FAILED,
 					 error_code,
-					 "%s: unable to open file: %ls.",
+					 "%s: unable to open file: %" PRIs_SYSTEM ".",
 					 function,
 					 filename );
 
@@ -526,7 +526,7 @@ int libcfile_file_exists_wide(
 					 LIBCERROR_ERROR_DOMAIN_IO,
 					 LIBCERROR_IO_ERROR_GENERIC,
 					 error_code,
-					 "%s: unable to determine attributes of file: %ls.",
+					 "%s: unable to determine attributes of file: %" PRIs_SYSTEM ".",
 					 function,
 					 filename );
 
@@ -551,8 +551,8 @@ int libcfile_file_exists_wide(
 
 	char *narrow_filename       = NULL;
 	static char *function       = "libcfile_file_exists_wide";
-	size_t narrow_filename_size = 0;
 	size_t filename_size        = 0;
+	size_t narrow_filename_size = 0;
 	int result                  = 0;
 
 	if( filename == NULL )
@@ -686,17 +686,25 @@ int libcfile_file_exists_wide(
 		 "%s: unable to set narrow character filename.",
 		 function );
 
-		memory_free(
-		 narrow_filename );
+		goto on_error;
+	}
+	if( memory_set(
+	     &file_statistics,
+	     0,
+	     sizeof( struct stat ) ) == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_SET_FAILED,
+		 "%s: unable to clear file statistics.",
+		 function );
 
-		return( -1 );
+		goto on_error;
 	}
 	result = stat(
 	          narrow_filename,
 	          &file_statistics );
-
-	memory_free(
-	 narrow_filename );
 
 	if( result != 0 )
 	{
@@ -718,18 +726,29 @@ int libcfile_file_exists_wide(
 				 LIBCERROR_ERROR_DOMAIN_IO,
 				 LIBCERROR_IO_ERROR_GENERIC,
 				 errno,
-				 "%s: unable to stat file: %" PRIs_SYSTEM ".",
+				 "%s: unable to stat file: %s.",
 				 function,
-				 filename );
+				 narrow_filename );
 
-				return( -1 );
+				goto on_error;
 		}
 	}
 	else
 	{
 		result = 1;
 	}
+	memory_free(
+	 narrow_filename );
+
 	return( result );
+
+on_error:
+	if( narrow_filename != NULL )
+	{
+		memory_free(
+		 narrow_filename );
+	}
+	return( -1 );
 }
 
 #else
@@ -986,8 +1005,8 @@ int libcfile_file_remove_wide_with_error_code(
 {
 	char *narrow_filename       = NULL;
 	static char *function       = "libcfile_file_remove_wide_with_error_code";
-	size_t narrow_filename_size = 0;
 	size_t filename_size        = 0;
+	size_t narrow_filename_size = 0;
 	int result                  = 0;
 
 	if( filename == NULL )

@@ -70,6 +70,7 @@ cfile_test_support_SOURCES = \
 	cfile_test_libcerror.h \
 	cfile_test_libcfile.h \
 	cfile_test_macros.h \
+	cfile_test_memory.c cfile_test_memory.h \
 	cfile_test_support.c \
 	cfile_test_unused.h
 
@@ -83,6 +84,7 @@ cfile_test_system_string_SOURCES = \
 	cfile_test_libcerror.h \
 	cfile_test_libcfile.h \
 	cfile_test_macros.h \
+	cfile_test_memory.c cfile_test_memory.h \
 	cfile_test_system_string.c \
 	cfile_test_unused.h
 

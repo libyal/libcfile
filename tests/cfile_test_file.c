@@ -27,16 +27,26 @@
 #include <types.h>
 #include <wide_string.h>
 
-#if defined( HAVE_STDLIB_H ) || defined( WINAPI )
-#include <stdlib.h>
+#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __clang__ ) && !defined( __CYGWIN__ )
+#define HAVE_CFILE_TEST_FUNCTION_HOOK	1
 #endif
 
-#if defined( HAVE_SYS_STAT_H )
-#include <sys/stat.h>
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
+#if !defined( __USE_GNU )
+#define __USE_GNU
+#define CFILE_TEST_DEFINITION_GNU
 #endif
 
-#if defined( HAVE_SYS_IOCTL_H )
-#include <sys/ioctl.h>
+#include <dlfcn.h>
+
+#if defined( CFILE_TEST_DEFINITION_GNU )
+#undef __USE_GNU
+#undef CFILE_TEST_DEFINITION_GNU
+#endif
+#endif /* defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) */
+
+#if defined( HAVE_ERRNO_H )
+#include <errno.h>
 #endif
 
 #if defined( HAVE_LINUX_FS_H )
@@ -48,6 +58,22 @@ typedef size_t u64;
 #endif
 
 #include <linux/fs.h>
+#endif
+
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && defined( __GLIBC__ )
+#include <stdarg.h>
+#endif
+
+#if defined( HAVE_STDLIB_H ) || defined( WINAPI )
+#include <stdlib.h>
+#endif
+
+#if defined( HAVE_SYS_IOCTL_H )
+#include <sys/ioctl.h>
+#endif
+
+#if defined( HAVE_SYS_STAT_H )
+#include <sys/stat.h>
 #endif
 
 #if defined( HAVE_UNISTD_H )
@@ -66,6 +92,127 @@ typedef size_t u64;
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER ) && SIZEOF_WCHAR_T != 2 && SIZEOF_WCHAR_T != 4
 #error Unsupported size of wchar_t
 #endif
+
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
+
+static off_t (*cfile_test_real_lseek)(int, off_t, int) = NULL;
+int cfile_test_lseek_attempts_before_fail              = -1;
+
+/* Custom lseek for testing error cases
+ * Returns the resulting offset if successful or -1 on error
+ */
+off_t lseek(
+       int file_descriptor,
+       off_t offset,
+       int whence )
+{
+	off_t result = 0;
+
+	if( cfile_test_real_lseek == NULL )
+	{
+		cfile_test_real_lseek = dlsym(
+		                         RTLD_NEXT,
+		                         "lseek" );
+
+		if( cfile_test_real_lseek == NULL )
+		{
+			return( (off_t) -1 );
+		}
+	}
+	if( cfile_test_lseek_attempts_before_fail == 0 )
+	{
+		cfile_test_lseek_attempts_before_fail = -1;
+		errno                                 = EIO;
+
+		return( (off_t) -1 );
+	}
+	else if( cfile_test_lseek_attempts_before_fail > 0 )
+	{
+		cfile_test_lseek_attempts_before_fail--;
+	}
+	result = cfile_test_real_lseek(
+	          file_descriptor,
+	          offset,
+	          whence );
+
+	return( result );
+}
+
+#if defined( __GLIBC__ )
+
+static int (*cfile_test_real_ioctl)(int, unsigned long int, ...) = NULL;
+int cfile_test_ioctl_attempts_before_succeed                     = -1;
+uint64_t cfile_test_ioctl_return_data_64bit                      = 0;
+uint32_t cfile_test_ioctl_return_data_32bit                      = 0;
+size_t cfile_test_ioctl_return_data_size                         = 0;
+
+/* Custom ioctl for testing device IO control cases
+ * Returns 0 if successful or -1 on error
+ */
+int ioctl(
+     int file_descriptor,
+     unsigned long int request,
+     ... )
+{
+	va_list argument_list;
+
+	void *data = NULL;
+	int result = 0;
+
+	if( cfile_test_real_ioctl == NULL )
+	{
+		cfile_test_real_ioctl = dlsym(
+		                         RTLD_NEXT,
+		                         "ioctl" );
+
+		if( cfile_test_real_ioctl == NULL )
+		{
+			return( -1 );
+		}
+	}
+	va_start(
+	 argument_list,
+	 request );
+
+	data = va_arg(
+	        argument_list,
+	        void * );
+
+	va_end(
+	 argument_list );
+
+	if( cfile_test_ioctl_attempts_before_succeed == 0 )
+	{
+		cfile_test_ioctl_attempts_before_succeed = -1;
+
+		if( data != NULL )
+		{
+			if( cfile_test_ioctl_return_data_size == 8 )
+			{
+				*( (uint64_t *) data ) = cfile_test_ioctl_return_data_64bit;
+			}
+			else if( cfile_test_ioctl_return_data_size == 4 )
+			{
+				*( (uint32_t *) data ) = cfile_test_ioctl_return_data_32bit;
+			}
+		}
+		return( 0 );
+	}
+	else if( cfile_test_ioctl_attempts_before_succeed > 0 )
+	{
+		cfile_test_ioctl_attempts_before_succeed--;
+	}
+	result = cfile_test_real_ioctl(
+	          file_descriptor,
+	          request,
+	          data );
+
+	return( result );
+}
+
+#endif /* defined( __GLIBC__ ) */
+
+#endif /* defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) */
 
 /* Define to make cfile_test_file generate verbose output
 #define CFILE_TEST_FILE_VERBOSE
@@ -556,10 +703,12 @@ int cfile_test_file_free(
 	 "error",
 	 error );
 
-	memory_copy(
-	 narrow_temporary_filename,
-	 "cfile_test_XXXXXX",
-	 18 );
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "memory_copy",
+	 memory_copy(
+	  narrow_temporary_filename,
+	  "cfile_test_XXXXXX",
+	  18 ) );
 
 	result = cfile_test_get_temporary_filename(
 	          narrow_temporary_filename,
@@ -675,6 +824,7 @@ on_error:
 		 NULL );
 	}
 #endif /* !defined( WINAPI ) */
+
 	return( 0 );
 }
 
@@ -1505,7 +1655,7 @@ int cfile_test_file_seek_offset(
 	 */
 	offset = libcfile_file_seek_offset(
 	          file,
-	          -1 * (file_size + 542),
+	          -1 * ( file_size + 542 ),
 	          SEEK_END,
 	          &error );
 
@@ -1725,6 +1875,7 @@ on_error:
 		 NULL );
 	}
 #endif /* !defined( WINAPI ) */
+
 	if( test_file != NULL )
 	{
 		libcfile_file_free(
@@ -1841,6 +1992,36 @@ int cfile_test_file_resize(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
+
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && !defined( WINAPI )
+		/* Test resize with lseek failing after ftruncate
+		 */
+		cfile_test_lseek_attempts_before_fail = 0;
+
+		result = libcfile_file_resize(
+		          file,
+		          16,
+		          &error );
+
+		if( cfile_test_lseek_attempts_before_fail != -1 )
+		{
+			cfile_test_lseek_attempts_before_fail = -1;
+		}
+		else
+		{
+			CFILE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			CFILE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+#endif /* defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && !defined( WINAPI ) */
 	}
 	/* Test error cases
 	 */
@@ -2151,6 +2332,9 @@ int cfile_test_file_resize(
 	return( 1 );
 
 on_error:
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && !defined( WINAPI )
+	cfile_test_lseek_attempts_before_fail = -1;
+#endif
 	if( error != NULL )
 	{
 		libcerror_error_free(
@@ -2170,6 +2354,7 @@ on_error:
 		 NULL );
 	}
 #endif /* !defined( WINAPI ) */
+
 	if( closed_file != NULL )
 	{
 		libcfile_file_free(
@@ -2501,6 +2686,7 @@ on_error:
 		 NULL );
 	}
 #endif /* !defined( WINAPI ) */
+
 	if( file != NULL )
 	{
 		libcfile_file_free(
@@ -2788,6 +2974,52 @@ int cfile_test_file_open_with_error_code(
 	libcerror_error_free(
 	 &error );
 
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
+
+	/* Test libcfile_file_open_with_error_code with memset failing in get_size
+	 */
+	cfile_test_memset_attempts_before_fail = 0;
+
+	result = libcfile_file_open_with_error_code(
+	          file,
+	          narrow_source,
+	          LIBCFILE_OPEN_READ,
+	          &error_code,
+	          &error );
+
+	if( cfile_test_memset_attempts_before_fail != -1 )
+	{
+		cfile_test_memset_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libcfile_file_close(
+	          file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) */
+
 	/* Clean up
 	 */
 	result = libcfile_file_free(
@@ -2823,6 +3055,7 @@ on_error:
 		 NULL );
 	}
 #endif /* !defined( WINAPI ) */
+
 	if( file != NULL )
 	{
 		libcfile_file_free(
@@ -2842,9 +3075,17 @@ int cfile_test_file_open_wide(
 {
 	wchar_t wide_source[ 256 ];
 
-	libcerror_error_t *error = NULL;
-	libcfile_file_t *file    = NULL;
-	int result               = 0;
+#if !defined( WINAPI )
+	wchar_t wide_temporary_filename[ 18 ] = {
+		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
+#endif
+	libcerror_error_t *error              = NULL;
+	libcfile_file_t *file                 = NULL;
+	int result                            = 0;
+
+#if !defined( WINAPI )
+	int with_temporary_file               = 0;
+#endif
 
 	/* Initialize test
 	 */
@@ -2917,8 +3158,6 @@ int cfile_test_file_open_wide(
 	libcerror_error_free(
 	 &error );
 
-	/* Clean up
-	 */
 	result = libcfile_file_close(
 	          file,
 	          &error );
@@ -2932,6 +3171,174 @@ int cfile_test_file_open_wide(
 	 "error",
 	 error );
 
+#if !defined( WINAPI )
+	result = cfile_test_get_temporary_filename_wide(
+	          wide_temporary_filename,
+	          18,
+	          &error );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	with_temporary_file = result;
+
+	if( with_temporary_file != 0 )
+	{
+		/* Test opening with read/write access
+		 */
+		result = libcfile_file_open_wide(
+		          file,
+		          wide_temporary_filename,
+		          LIBCFILE_OPEN_READ_WRITE,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_file_close(
+		          file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		/* Test opening with write access
+		 */
+		result = libcfile_file_open_wide(
+		          file,
+		          wide_temporary_filename,
+		          LIBCFILE_OPEN_WRITE,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_file_close(
+		          file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		/* Test opening with read/write and truncate access
+		 */
+		result = libcfile_file_open_wide(
+		          file,
+		          wide_temporary_filename,
+		          LIBCFILE_OPEN_READ_WRITE_TRUNCATE,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_file_close(
+		          file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		/* Test opening a non-existent file
+		 */
+		result = libcfile_file_remove_wide(
+		          wide_temporary_filename,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		with_temporary_file = 0;
+
+		result = libcfile_file_open_wide(
+		          file,
+		          wide_temporary_filename,
+		          LIBCFILE_OPEN_READ,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test opening a directory
+	 */
+	result = libcfile_file_open_wide(
+	          file,
+	          L".",
+	          LIBCFILE_OPEN_READ_WRITE,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* !defined( WINAPI ) */
+
+	/* Clean up
+	 */
 	result = libcfile_file_free(
 	          &file,
 	          &error );
@@ -2957,6 +3364,15 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+#if !defined( WINAPI )
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove_wide(
+		 wide_temporary_filename,
+		 NULL );
+	}
+#endif /* !defined( WINAPI ) */
+
 	if( file != NULL )
 	{
 		libcfile_file_free(
@@ -2974,10 +3390,25 @@ int cfile_test_file_open_wide_with_error_code(
 {
 	wchar_t wide_source[ 256 ];
 
-	libcerror_error_t *error = NULL;
-	libcfile_file_t *file    = NULL;
-	uint32_t error_code      = 0;
-	int result               = 0;
+#if !defined( WINAPI )
+	char narrow_temporary_filename[ 18 ] = {
+		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
+
+	wchar_t wide_temporary_filename[ 18 ];
+
+#if SIZEOF_WCHAR_T == 4
+	wchar_t invalid_wide_filename[ 2 ]   = { 0xd800, 0 };
+#endif
+#endif
+	libcerror_error_t *error             = NULL;
+	libcfile_file_t *file                = NULL;
+	uint32_t error_code                  = 0;
+	int result                           = 0;
+
+#if !defined( WINAPI )
+	int temporary_filename_index         = 0;
+	int with_temporary_file              = 0;
+#endif
 
 	/* Initialize test
 	 */
@@ -3012,6 +3443,31 @@ int cfile_test_file_open_wide_with_error_code(
 	CFILE_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+#if !defined( WINAPI )
+	result = cfile_test_get_temporary_filename(
+	          narrow_temporary_filename,
+	          18,
+	          &error );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	with_temporary_file = result;
+
+	for( temporary_filename_index = 0;
+	     temporary_filename_index < 18;
+	     temporary_filename_index++ )
+	{
+		wide_temporary_filename[ temporary_filename_index ] = (wchar_t) narrow_temporary_filename[ temporary_filename_index ];
+	}
+#endif /* !defined( WINAPI ) */
 
 	/* Test regular cases
 	 */
@@ -3052,8 +3508,6 @@ int cfile_test_file_open_wide_with_error_code(
 	libcerror_error_free(
 	 &error );
 
-	/* Clean up
-	 */
 	result = libcfile_file_close(
 	          file,
 	          &error );
@@ -3066,6 +3520,104 @@ int cfile_test_file_open_wide_with_error_code(
 	CFILE_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+#if !defined( WINAPI )
+	if( with_temporary_file != 0 )
+	{
+#if !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+		if( geteuid() != 0 )
+		{
+			/* Test opening a file without access permission
+			 */
+			chmod(
+			 narrow_temporary_filename,
+			 0 );
+
+			result = libcfile_file_open_wide_with_error_code(
+			          file,
+			          wide_temporary_filename,
+			          LIBCFILE_OPEN_READ,
+			          &error_code,
+			          &error );
+
+			CFILE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			CFILE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			chmod(
+			 narrow_temporary_filename,
+			 S_IRUSR | S_IWUSR );
+		}
+#endif /* !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
+
+		/* Test opening a non-existent file
+		 */
+		result = libcfile_file_remove(
+		          narrow_temporary_filename,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		with_temporary_file = 0;
+
+		result = libcfile_file_open_wide_with_error_code(
+		          file,
+		          wide_temporary_filename,
+		          LIBCFILE_OPEN_READ,
+		          &error_code,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#if SIZEOF_WCHAR_T == 4
+	/* Test opening a file with an invalid wide character filename
+	 */
+	result = libcfile_file_open_wide_with_error_code(
+	          file,
+	          invalid_wide_filename,
+	          LIBCFILE_OPEN_READ,
+	          &error_code,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+#endif /* SIZEOF_WCHAR_T == 4 */
+
+#endif /* !defined( WINAPI ) */
 
 	/* Test error cases
 	 */
@@ -3145,8 +3697,79 @@ int cfile_test_file_open_wide_with_error_code(
 	libcerror_error_free(
 	 &error );
 
-	/* Clean up
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
+
+	/* Test libcfile_file_open_wide_with_error_code with malloc failing
 	 */
+	cfile_test_malloc_attempts_before_fail = 0;
+
+	result = libcfile_file_open_wide_with_error_code(
+	          file,
+	          wide_source,
+	          LIBCFILE_OPEN_READ,
+	          &error_code,
+	          &error );
+
+	if( cfile_test_malloc_attempts_before_fail != -1 )
+	{
+		cfile_test_malloc_attempts_before_fail = -1;
+
+		result = libcfile_file_close(
+		          file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test libcfile_file_open_wide_with_error_code with memset failing in get_size
+	 */
+	cfile_test_memset_attempts_before_fail = 0;
+
+	result = libcfile_file_open_wide_with_error_code(
+	          file,
+	          wide_source,
+	          LIBCFILE_OPEN_READ,
+	          &error_code,
+	          &error );
+
+	if( cfile_test_memset_attempts_before_fail != -1 )
+	{
+		cfile_test_memset_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
 	result = libcfile_file_close(
 	          file,
 	          &error );
@@ -3160,6 +3783,10 @@ int cfile_test_file_open_wide_with_error_code(
 	 "error",
 	 error );
 
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) */
+
+	/* Clean up
+	 */
 	result = libcfile_file_free(
 	          &file,
 	          &error );
@@ -3180,11 +3807,24 @@ int cfile_test_file_open_wide_with_error_code(
 	return( 1 );
 
 on_error:
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
+	cfile_test_malloc_attempts_before_fail = -1;
+	cfile_test_memset_attempts_before_fail = -1;
+#endif
 	if( error != NULL )
 	{
 		libcerror_error_free(
 		 &error );
 	}
+#if !defined( WINAPI )
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
+		 NULL );
+	}
+#endif /* !defined( WINAPI ) */
+
 	if( file != NULL )
 	{
 		libcfile_file_free(
@@ -3428,10 +4068,12 @@ int cfile_test_file_close(
 	 "error",
 	 error );
 
-	memory_copy(
-	 narrow_temporary_filename,
-	 "cfile_test_XXXXXX",
-	 18 );
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "memory_copy",
+	 memory_copy(
+	  narrow_temporary_filename,
+	  "cfile_test_XXXXXX",
+	  18 ) );
 
 	result = cfile_test_get_temporary_filename(
 	          narrow_temporary_filename,
@@ -3574,6 +4216,7 @@ on_error:
 		 NULL );
 	}
 #endif /* !defined( WINAPI ) */
+
 	if( file != NULL )
 	{
 		libcfile_file_free(
@@ -5528,6 +6171,9 @@ int cfile_test_internal_file_get_size(
 	libcfile_file_t *bad_file            = NULL;
 	int with_temporary_file              = 0;
 #endif
+#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+	libcfile_file_t *device_file         = NULL;
+#endif
 
 	/* Test regular cases
 	 */
@@ -5544,6 +6190,177 @@ int cfile_test_internal_file_get_size(
 	CFILE_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+	/* Test get size on a device file
+	 */
+	result = libcfile_file_initialize(
+	          &device_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "device_file",
+	 device_file );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_open(
+	          device_file,
+	          "/dev/null",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_internal_file_get_size(
+	          (libcfile_internal_file_t *) device_file,
+	          &size,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
+	/* Test get size on a device file with lseek to end failing
+	 */
+	cfile_test_lseek_attempts_before_fail = 0;
+
+	result = libcfile_internal_file_get_size(
+	          (libcfile_internal_file_t *) device_file,
+	          &size,
+	          &error );
+
+	if( cfile_test_lseek_attempts_before_fail != -1 )
+	{
+		cfile_test_lseek_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test get size on a device file with lseek back to offset failing
+	 */
+	cfile_test_lseek_attempts_before_fail = 1;
+
+	result = libcfile_internal_file_get_size(
+	          (libcfile_internal_file_t *) device_file,
+	          &size,
+	          &error );
+
+	if( cfile_test_lseek_attempts_before_fail != -1 )
+	{
+		cfile_test_lseek_attempts_before_fail = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#if defined( __GLIBC__ ) && defined( HAVE_IOCTL ) && defined( BLKGETSIZE64 )
+	/* Test get size on a device file with ioctl BLKGETSIZE64 succeeding
+	 */
+	cfile_test_ioctl_return_data_64bit       = 4096;
+	cfile_test_ioctl_return_data_size        = 8;
+	cfile_test_ioctl_attempts_before_succeed = 0;
+
+	result = libcfile_internal_file_get_size(
+	          (libcfile_internal_file_t *) device_file,
+	          &size,
+	          &error );
+
+	if( cfile_test_ioctl_attempts_before_succeed != -1 )
+	{
+		cfile_test_ioctl_attempts_before_succeed = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_EQUAL_UINT64(
+		 "size",
+		 size,
+		 (uint64_t) 4096 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+#endif /* defined( __GLIBC__ ) && defined( HAVE_IOCTL ) && defined( BLKGETSIZE64 ) */
+#endif /* defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) */
+
+	result = libcfile_file_close(
+	          device_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_free(
+	          &device_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "device_file",
+	 device_file );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
 
 	/* Test error cases
 	 */
@@ -5776,6 +6593,12 @@ int cfile_test_internal_file_get_size(
 	return( 1 );
 
 on_error:
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && !defined( WINAPI )
+	cfile_test_lseek_attempts_before_fail = -1;
+#if defined( __GLIBC__ )
+	cfile_test_ioctl_attempts_before_succeed = -1;
+#endif
+#endif
 	if( error != NULL )
 	{
 		libcerror_error_free(
@@ -5787,6 +6610,14 @@ on_error:
 		 &closed_file,
 		 NULL );
 	}
+#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+	if( device_file != NULL )
+	{
+		libcfile_file_free(
+		 &device_file,
+		 NULL );
+	}
+#endif
 #if !defined( WINAPI )
 	if( bad_file != NULL )
 	{
@@ -5801,6 +6632,7 @@ on_error:
 		 NULL );
 	}
 #endif /* !defined( WINAPI ) */
+
 	return( 0 );
 }
 
@@ -5897,6 +6729,9 @@ int cfile_test_file_is_device(
 	libcfile_file_t *bad_file            = NULL;
 	int with_temporary_file              = 0;
 #endif
+#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+	libcfile_file_t *device_file         = NULL;
+#endif
 
 	/* Test regular cases
 	 */
@@ -5912,6 +6747,84 @@ int cfile_test_file_is_device(
 	CFILE_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+	result = libcfile_file_initialize(
+	          &device_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "device_file",
+	 device_file );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_open(
+	          device_file,
+	          "/dev/null",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_is_device(
+	          device_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_close(
+	          device_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_free(
+	          &device_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "device_file",
+	 device_file );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
 
 	/* Test error cases
 	 */
@@ -6134,6 +7047,14 @@ on_error:
 		 &closed_file,
 		 NULL );
 	}
+#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+	if( device_file != NULL )
+	{
+		libcfile_file_free(
+		 &device_file,
+		 NULL );
+	}
+#endif
 #if !defined( WINAPI )
 	if( bad_file != NULL )
 	{
@@ -6148,6 +7069,7 @@ on_error:
 		 NULL );
 	}
 #endif /* !defined( WINAPI ) */
+
 	return( 0 );
 }
 
@@ -6190,10 +7112,33 @@ int cfile_test_internal_file_io_control_read_with_error_code(
 
 	/* Test regular cases
 	 */
+#if defined( HAVE_IOCTL ) && defined( HAVE_LINUX_FS_H ) && defined( FIOCLEX ) && !defined( WINAPI )
 	if( result == 0 )
 	{
-/* TODO implement */
+		/* Test an IO control read that succeeds on a regular file
+		 * FIOCLEX sets the close-on-exec flag
+		 */
+		read_count = libcfile_internal_file_io_control_read_with_error_code(
+		              (libcfile_internal_file_t *) file,
+		              FIOCLEX,
+		              NULL,
+		              0,
+		              data,
+		              128,
+		              &error_code,
+		              &error );
+
+		CFILE_TEST_ASSERT_EQUAL_SSIZE(
+		 "read_count",
+		 read_count,
+		 (ssize_t) 128 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
 	}
+#endif /* defined( HAVE_IOCTL ) && defined( HAVE_LINUX_FS_H ) && defined( FIOCLEX ) && !defined( WINAPI ) */
+
 	/* Test error cases
 	 */
 	read_count = libcfile_internal_file_io_control_read_with_error_code(
@@ -6420,31 +7365,6 @@ int cfile_test_internal_file_io_control_read_with_error_code(
 	 &error );
 
 #endif /* defined( HAVE_LINUX_FS_H ) && defined( BLKSSZGET ) */
-
-#if defined( HAVE_LINUX_FS_H ) && defined( FIOCLEX )
-	/* Test an IO control read that succeeds on a regular file
-	 * FIOCLEX sets the close-on-exec flag
-	 */
-	read_count = libcfile_internal_file_io_control_read_with_error_code(
-	              (libcfile_internal_file_t *) file,
-	              FIOCLEX,
-	              NULL,
-	              0,
-	              data,
-	              128,
-	              &error_code,
-	              &error );
-
-	CFILE_TEST_ASSERT_EQUAL_SSIZE(
-	 "read_count",
-	 read_count,
-	 (ssize_t) 128 );
-
-	CFILE_TEST_ASSERT_IS_NULL(
-	 "error",
-	 error );
-
-#endif /* defined( HAVE_LINUX_FS_H ) && defined( FIOCLEX ) */
 #endif /* defined( HAVE_IOCTL ) && !defined( WINAPI ) */
 
 	return( 1 );
@@ -6488,6 +7408,97 @@ int cfile_test_internal_file_determine_block_size(
 	 "error",
 	 error );
 
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && defined( __GLIBC__ ) && defined( HAVE_IOCTL ) && defined( BLKSSZGET ) && !defined( WINAPI )
+	/* Test determine block size with ioctl BLKSSZGET succeeding
+	 */
+	cfile_test_ioctl_return_data_32bit       = 512;
+	cfile_test_ioctl_return_data_size        = 4;
+	cfile_test_ioctl_attempts_before_succeed = 0;
+
+	result = libcfile_internal_file_determine_block_size(
+	          (libcfile_internal_file_t *) file,
+	          &error );
+
+	if( cfile_test_ioctl_attempts_before_succeed != -1 )
+	{
+		cfile_test_ioctl_attempts_before_succeed = -1;
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_internal_file_set_block_size(
+		          (libcfile_internal_file_t *) file,
+		          0,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+#if defined( HAVE_CFILE_TEST_MEMORY )
+	/* Test determine block size with set_block_size failing
+	 */
+	cfile_test_ioctl_return_data_32bit       = 512;
+	cfile_test_ioctl_return_data_size        = 4;
+	cfile_test_ioctl_attempts_before_succeed = 0;
+	cfile_test_malloc_attempts_before_fail   = 0;
+
+	result = libcfile_internal_file_determine_block_size(
+	          (libcfile_internal_file_t *) file,
+	          &error );
+
+	if( cfile_test_ioctl_attempts_before_succeed != -1 )
+	{
+		cfile_test_ioctl_attempts_before_succeed = -1;
+	}
+	if( cfile_test_malloc_attempts_before_fail != -1 )
+	{
+		cfile_test_malloc_attempts_before_fail = -1;
+
+		result = libcfile_internal_file_set_block_size(
+		          (libcfile_internal_file_t *) file,
+		          0,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
+#endif /* defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && defined( __GLIBC__ ) && defined( HAVE_IOCTL ) && defined( BLKSSZGET ) && !defined( WINAPI ) */
+
 	/* Test error cases
 	 */
 	result = libcfile_internal_file_determine_block_size(
@@ -6509,6 +7520,12 @@ int cfile_test_internal_file_determine_block_size(
 	return( 1 );
 
 on_error:
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && defined( __GLIBC__ ) && defined( HAVE_IOCTL ) && defined( BLKSSZGET ) && !defined( WINAPI )
+	cfile_test_ioctl_attempts_before_succeed = -1;
+#if defined( HAVE_CFILE_TEST_MEMORY )
+	cfile_test_malloc_attempts_before_fail   = -1;
+#endif
+#endif
 	if( error != NULL )
 	{
 		libcerror_error_free(
@@ -7039,6 +8056,7 @@ on_error:
 		 NULL );
 	}
 #endif /* defined( HAVE_POSIX_FADVISE ) && !defined( WINAPI ) */
+
 	return( 0 );
 }
 
@@ -7664,9 +8682,9 @@ int main(
 	/* Initialize test
 	 */
 	result = cfile_test_file_open_source(
-		  &file,
-		  source,
-		  &error );
+	          &file,
+	          source,
+	          &error );
 
 	CFILE_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -7682,9 +8700,9 @@ int main(
 	 error );
 
 	result = libcfile_file_get_size(
-		  file,
-		  &file_size,
-		  &error );
+	          file,
+	          &file_size,
+	          &error );
 
 	CFILE_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -7700,9 +8718,9 @@ int main(
 		/* Test with block size if possible
 		 */
 		result = libcfile_file_set_block_size(
-			  file,
-			  512,
-			  &error );
+		          file,
+		          512,
+		          &error );
 
 		CFILE_TEST_ASSERT_EQUAL_INT(
 		 "result",
@@ -7812,8 +8830,8 @@ int main(
 	/* Clean up
 	 */
 	result = cfile_test_file_close_source(
-		  &file,
-		  &error );
+	          &file,
+	          &error );
 
 	CFILE_TEST_ASSERT_EQUAL_INT(
 	 "result",

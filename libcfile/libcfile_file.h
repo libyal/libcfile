@@ -19,8 +19,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#if !defined( _LIBCFILE_FILE_H )
-#define _LIBCFILE_FILE_H
+#if !defined( _LIBCFILE_INTERNAL_FILE_H )
+#define _LIBCFILE_INTERNAL_FILE_H
 
 #include <common.h>
 #include <types.h>
@@ -273,5 +273,5 @@ int libcfile_file_set_block_size(
 }
 #endif
 
-#endif /* !defined( _LIBCFILE_FILE_H ) */
+#endif /* !defined( _LIBCFILE_INTERNAL_FILE_H ) */
 

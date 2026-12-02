@@ -35,9 +35,9 @@ libcfile_la_LIBADD = \
 libcfile_la_LDFLAGS = -no-undefined -version-info 1:0:0
 
 EXTRA_DIST = \
-	libcfile_definitions.h.in \
 	libcfile.rc \
-	libcfile.rc.in
+	libcfile.rc.in \
+	libcfile_definitions.h.in
 
 DISTCLEANFILES = \
 	libcfile_definitions.h \

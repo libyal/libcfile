@@ -77,7 +77,7 @@ int libcfile_error_sprint(
  */
 int libcfile_error_backtrace_fprint(
      libcfile_error_t *error,
-      FILE *stream )
+     FILE *stream )
 {
 	int print_count = 0;
 
