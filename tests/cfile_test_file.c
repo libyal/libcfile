@@ -49,7 +49,13 @@
 #include <errno.h>
 #endif
 
-#if defined( HAVE_LINUX_FS_H )
+#if defined( WINAPI )
+#include <winioctl.h>
+
+#elif defined( HAVE_CYGWIN_FS_H )
+#include <cygwin/fs.h>
+
+#elif defined( HAVE_LINUX_FS_H )
 /* Required for Linux platforms that use a sizeof( u64 )
  * in linux/fs.h but have no typedef of it
  */
@@ -58,6 +64,17 @@ typedef size_t u64;
 #endif
 
 #include <linux/fs.h>
+
+#else
+
+#if defined( HAVE_SYS_DISK_H )
+#include <sys/disk.h>
+#endif
+
+#if defined( HAVE_SYS_DISKLABEL_H )
+#include <sys/disklabel.h>
+#endif
+
 #endif
 
 #if defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && defined( __GLIBC__ )
@@ -550,17 +567,13 @@ on_error:
 int cfile_test_file_free(
      void )
 {
-#if !defined( WINAPI )
 	char narrow_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
-#endif
-	libcerror_error_t *error             = NULL;
-	int result                           = 0;
 
-#if !defined( WINAPI )
+	libcerror_error_t *error             = NULL;
 	libcfile_file_t *file                = NULL;
+	int result                           = 0;
 	int with_temporary_file              = 0;
-#endif
 
 	/* Test error cases
 	 */
@@ -580,8 +593,7 @@ int cfile_test_file_free(
 	libcerror_error_free(
 	 &error );
 
-#if !defined( WINAPI )
-	/* Test free on an open file
+	/* Test free on an open file with block data
 	 */
 	result = libcfile_file_initialize(
 	          &file,
@@ -621,7 +633,23 @@ int cfile_test_file_free(
 		result = libcfile_file_open(
 		          file,
 		          narrow_temporary_filename,
-		          LIBCFILE_OPEN_WRITE,
+		          LIBCFILE_OPEN_READ,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		/* An empty file has a size of 0 which is a multiple of 512
+		 */
+		result = libcfile_file_set_block_size(
+		          file,
+		          512,
 		          &error );
 
 		CFILE_TEST_ASSERT_EQUAL_INT(
@@ -703,6 +731,31 @@ int cfile_test_file_free(
 	 "error",
 	 error );
 
+#if defined( WINAPI )
+	/* Set an invalid handle to cause the close on free to fail
+	 */
+	( (libcfile_internal_file_t *) file )->handle = NULL;
+
+	result = libcfile_file_free(
+	          &file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "file",
+	 file );
+#else
 	CFILE_TEST_ASSERT_IS_NOT_NULL(
 	 "memory_copy",
 	 memory_copy(
@@ -780,6 +833,8 @@ int cfile_test_file_free(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
+
+		with_temporary_file = 0;
 	}
 	else
 	{
@@ -800,7 +855,7 @@ int cfile_test_file_free(
 		 "error",
 		 error );
 	}
-#endif /* !defined( WINAPI ) */
+#endif /* defined( WINAPI ) */
 
 	return( 1 );
 
@@ -810,21 +865,18 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-#if !defined( WINAPI )
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
 	if( file != NULL )
 	{
 		libcfile_file_free(
 		 &file,
 		 NULL );
 	}
-#endif /* !defined( WINAPI ) */
-
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
+		 NULL );
+	}
 	return( 0 );
 }
 
@@ -843,6 +895,7 @@ int cfile_test_file_write_buffer(
 
 	libcerror_error_t *error = NULL;
 	libcfile_file_t *file    = NULL;
+	off64_t offset           = 0;
 	ssize_t write_count      = 0;
 	int result               = 0;
 	int with_temporary_file  = 0;
@@ -916,11 +969,47 @@ int cfile_test_file_write_buffer(
 		 "error",
 		 error );
 
-#if !defined( WINAPI )
-		/* Test write with a closed file descriptor
+		/* Test overwriting within the existing file size
 		 */
+		offset = libcfile_file_seek_offset(
+		          file,
+		          0,
+		          SEEK_SET,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT64(
+		 "offset",
+		 offset,
+		 (int64_t) 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		write_count = libcfile_file_write_buffer(
+		               file,
+		               buffer,
+		               16,
+		               &error );
+
+		CFILE_TEST_ASSERT_EQUAL_SSIZE(
+		 "write_count",
+		 write_count,
+		 (ssize_t) 16 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		/* Test write with a closed file handle or descriptor
+		 */
+#if defined( WINAPI )
+		CloseHandle(
+		 ( (libcfile_internal_file_t *) file )->handle );
+#else
 		close(
 		 ( (libcfile_internal_file_t *) file )->descriptor );
+#endif
 
 		write_count = libcfile_file_write_buffer(
 		               file,
@@ -940,10 +1029,13 @@ int cfile_test_file_write_buffer(
 		libcerror_error_free(
 		 &error );
 
-		/* The file descriptor is already closed, clear the state
+		/* The file handle or descriptor is already closed, clear the state
 		 */
+#if defined( WINAPI )
+		( (libcfile_internal_file_t *) file )->handle = INVALID_HANDLE_VALUE;
+#else
 		( (libcfile_internal_file_t *) file )->descriptor = -1;
-#endif /* !defined( WINAPI ) */
+#endif
 	}
 	/* Test error cases
 	 */
@@ -1022,16 +1114,16 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
 	if( file != NULL )
 	{
 		libcfile_file_free(
 		 &file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -1362,16 +1454,16 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
 	if( file != NULL )
 	{
 		libcfile_file_free(
 		 &file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -1383,20 +1475,16 @@ on_error:
 int cfile_test_file_seek_offset(
      libcfile_file_t *file )
 {
-#if !defined( WINAPI )
 	char narrow_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
-#endif
+
 	libcerror_error_t *error             = NULL;
 	libcfile_file_t *test_file           = NULL;
 	size64_t file_size                   = 0;
 	off64_t offset                       = 0;
 	off64_t seek_offset                  = 0;
 	int result                           = 0;
-
-#if !defined( WINAPI )
 	int with_temporary_file              = 0;
-#endif
 
 	/* Initialize test
 	 */
@@ -1749,8 +1837,7 @@ int cfile_test_file_seek_offset(
 	 "error",
 	 error );
 
-#if !defined( WINAPI )
-	/* Test seek offset with a closed file descriptor
+	/* Test seek offset with a closed file handle or descriptor
 	 */
 	result = cfile_test_get_temporary_filename(
 	          narrow_temporary_filename,
@@ -1802,8 +1889,34 @@ int cfile_test_file_seek_offset(
 		 "error",
 		 error );
 
+#if defined( WINAPI )
+		/* Test seek offset with asynchronous IO enabled
+		 */
+		( (libcfile_internal_file_t *) test_file )->use_asynchronous_io = 1;
+
+		seek_offset = libcfile_file_seek_offset(
+		               test_file,
+		               16,
+		               SEEK_SET,
+		               &error );
+
+		( (libcfile_internal_file_t *) test_file )->use_asynchronous_io = 0;
+
+		CFILE_TEST_ASSERT_EQUAL_INT64(
+		 "seek_offset",
+		 seek_offset,
+		 (int64_t) 16 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		CloseHandle(
+		 ( (libcfile_internal_file_t *) test_file )->handle );
+#else
 		close(
 		 ( (libcfile_internal_file_t *) test_file )->descriptor );
+#endif
 
 		seek_offset = libcfile_file_seek_offset(
 		               test_file,
@@ -1823,9 +1936,13 @@ int cfile_test_file_seek_offset(
 		libcerror_error_free(
 		 &error );
 
-		/* The file descriptor is already closed, clear the state
+		/* The file handle or descriptor is already closed, clear the state
 		 */
+#if defined( WINAPI )
+		( (libcfile_internal_file_t *) test_file )->handle = INVALID_HANDLE_VALUE;
+#else
 		( (libcfile_internal_file_t *) test_file )->descriptor = -1;
+#endif
 
 		result = libcfile_file_free(
 		          &test_file,
@@ -1856,9 +1973,9 @@ int cfile_test_file_seek_offset(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-	}
-#endif /* !defined( WINAPI ) */
 
+		with_temporary_file = 0;
+	}
 	return( 1 );
 
 on_error:
@@ -1867,19 +1984,16 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-#if !defined( WINAPI )
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
-#endif /* !defined( WINAPI ) */
-
 	if( test_file != NULL )
 	{
 		libcfile_file_free(
 		 &test_file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -1899,16 +2013,13 @@ int cfile_test_file_resize(
 		'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '0', '1', '2', '3', '4', '5' };
 
 	libcerror_error_t *error       = NULL;
-	libcfile_file_t *file          = NULL;
+	libcfile_file_t *bad_file      = NULL;
 	libcfile_file_t *closed_file   = NULL;
+	libcfile_file_t *file          = NULL;
+	libcfile_file_t *readonly_file = NULL;
 	ssize_t write_count            = 0;
 	int result                     = 0;
 	int with_temporary_file        = 0;
-
-#if !defined( WINAPI )
-	libcfile_file_t *bad_file      = NULL;
-	libcfile_file_t *readonly_file = NULL;
-#endif
 
 	/* Initialize test
 	 */
@@ -2078,7 +2189,6 @@ int cfile_test_file_resize(
 	 "error",
 	 error );
 
-#if !defined( WINAPI )
 	if( with_temporary_file != 0 )
 	{
 		/* Test resize on a file opened for read only
@@ -2162,7 +2272,6 @@ int cfile_test_file_resize(
 		 "error",
 		 error );
 	}
-#endif /* !defined( WINAPI ) */
 
 	result = libcfile_file_resize(
 	          NULL,
@@ -2232,8 +2341,7 @@ int cfile_test_file_resize(
 	 "error",
 	 error );
 
-#if !defined( WINAPI )
-	/* Test resize with a closed file descriptor
+	/* Test resize with a closed file handle or descriptor
 	 */
 	if( with_temporary_file != 0 )
 	{
@@ -2269,8 +2377,13 @@ int cfile_test_file_resize(
 		 "error",
 		 error );
 
+#if defined( WINAPI )
+		CloseHandle(
+		 ( (libcfile_internal_file_t *) bad_file )->handle );
+#else
 		close(
 		 ( (libcfile_internal_file_t *) bad_file )->descriptor );
+#endif
 
 		result = libcfile_file_resize(
 		          bad_file,
@@ -2289,9 +2402,13 @@ int cfile_test_file_resize(
 		libcerror_error_free(
 		 &error );
 
-		/* The file descriptor is already closed, clear the state
+		/* The file handle or descriptor is already closed, clear the state
 		 */
+#if defined( WINAPI )
+		( (libcfile_internal_file_t *) bad_file )->handle = INVALID_HANDLE_VALUE;
+#else
 		( (libcfile_internal_file_t *) bad_file )->descriptor = -1;
+#endif
 
 		result = libcfile_file_free(
 		          &bad_file,
@@ -2310,8 +2427,6 @@ int cfile_test_file_resize(
 		 "error",
 		 error );
 	}
-#endif /* !defined( WINAPI ) */
-
 	/* Clean up
 	 */
 	if( with_temporary_file != 0 )
@@ -2340,7 +2455,6 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-#if !defined( WINAPI )
 	if( bad_file != NULL )
 	{
 		libcfile_file_free(
@@ -2353,24 +2467,22 @@ on_error:
 		 &readonly_file,
 		 NULL );
 	}
-#endif /* !defined( WINAPI ) */
-
 	if( closed_file != NULL )
 	{
 		libcfile_file_free(
 		 &closed_file,
 		 NULL );
 	}
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
 	if( file != NULL )
 	{
 		libcfile_file_free(
 		 &file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -2384,17 +2496,13 @@ int cfile_test_file_open(
 {
 	char narrow_source[ 256 ];
 
-#if !defined( WINAPI )
 	char narrow_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
-#endif
+
 	libcerror_error_t *error             = NULL;
 	libcfile_file_t *file                = NULL;
 	int result                           = 0;
-
-#if !defined( WINAPI )
 	int with_temporary_file              = 0;
-#endif
 
 	/* Initialize test
 	 */
@@ -2480,7 +2588,6 @@ int cfile_test_file_open(
 	 "error",
 	 error );
 
-#if !defined( WINAPI )
 	result = cfile_test_get_temporary_filename(
 	          narrow_temporary_filename,
 	          18,
@@ -2561,7 +2668,7 @@ int cfile_test_file_open(
 
 		/* Test error cases
 		 */
-#if !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
 		if( geteuid() != 0 )
 		{
 			/* Test opening a file without access permission
@@ -2592,7 +2699,7 @@ int cfile_test_file_open(
 			 narrow_temporary_filename,
 			 S_IRUSR | S_IWUSR );
 		}
-#endif /* !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
+#endif /* !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
 
 		/* Test opening a non-existent file
 		 */
@@ -2649,7 +2756,109 @@ int cfile_test_file_open(
 	libcerror_error_free(
 	 &error );
 
-#endif /* !defined( WINAPI ) */
+#if defined( WINAPI )
+	/* Test opening a file in a non-existent directory
+	 */
+	result = libcfile_file_open(
+	          file,
+	          "bogus_directory\\bogus",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test opening a file with an invalid filename
+	 */
+	result = libcfile_file_open(
+	          file,
+	          "bogus*file",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test opening a \\.\Z:\ path (not treated as a device filename)
+	 */
+	result = libcfile_file_open(
+	          file,
+	          "\\\\.\\Z:\\",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test opening a Windows device filename
+	 */
+	result = libcfile_file_open(
+	          file,
+	          "\\\\.\\NUL",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	if( result == -1 )
+	{
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	result = libcfile_file_close(
+	          file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* defined( WINAPI ) */
 
 	/* Clean up
 	 */
@@ -2678,19 +2887,16 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-#if !defined( WINAPI )
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
-#endif /* !defined( WINAPI ) */
-
 	if( file != NULL )
 	{
 		libcfile_file_free(
 		 &file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -2704,17 +2910,14 @@ int cfile_test_file_open_with_error_code(
 {
 	char narrow_source[ 256 ];
 
-	libcerror_error_t *error = NULL;
-	libcfile_file_t *file    = NULL;
-	uint32_t error_code      = 0;
-	int result               = 0;
-
-#if !defined( WINAPI )
 	char narrow_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
 
-	int with_temporary_file  = 0;
-#endif
+	libcerror_error_t *error             = NULL;
+	libcfile_file_t *file                = NULL;
+	uint32_t error_code                  = 0;
+	int result                           = 0;
+	int with_temporary_file              = 0;
 
 	/* Initialize test
 	 */
@@ -2750,7 +2953,6 @@ int cfile_test_file_open_with_error_code(
 	 "error",
 	 error );
 
-#if !defined( WINAPI )
 	result = cfile_test_get_temporary_filename(
 	          narrow_temporary_filename,
 	          18,
@@ -2766,8 +2968,6 @@ int cfile_test_file_open_with_error_code(
 	 error );
 
 	with_temporary_file = result;
-
-#endif /* !defined( WINAPI ) */
 
 	/* Test regular cases
 	 */
@@ -2821,10 +3021,9 @@ int cfile_test_file_open_with_error_code(
 	 "error",
 	 error );
 
-#if !defined( WINAPI )
 	if( with_temporary_file != 0 )
 	{
-#if !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
 		if( geteuid() != 0 )
 		{
 			/* Test opening a file without access permission
@@ -2856,7 +3055,7 @@ int cfile_test_file_open_with_error_code(
 			 narrow_temporary_filename,
 			 S_IRUSR | S_IWUSR );
 		}
-#endif /* !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
+#endif /* !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
 
 		/* Test opening a non-existent file
 		 */
@@ -2894,7 +3093,6 @@ int cfile_test_file_open_with_error_code(
 		libcerror_error_free(
 		 &error );
 	}
-#endif /* !defined( WINAPI ) */
 
 	/* Test error cases
 	 */
@@ -3047,19 +3245,16 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-#if !defined( WINAPI )
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
-#endif /* !defined( WINAPI ) */
-
 	if( file != NULL )
 	{
 		libcfile_file_free(
 		 &file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -3075,17 +3270,13 @@ int cfile_test_file_open_wide(
 {
 	wchar_t wide_source[ 256 ];
 
-#if !defined( WINAPI )
 	wchar_t wide_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
-#endif
+
 	libcerror_error_t *error              = NULL;
 	libcfile_file_t *file                 = NULL;
 	int result                            = 0;
-
-#if !defined( WINAPI )
 	int with_temporary_file               = 0;
-#endif
 
 	/* Initialize test
 	 */
@@ -3171,7 +3362,6 @@ int cfile_test_file_open_wide(
 	 "error",
 	 error );
 
-#if !defined( WINAPI )
 	result = cfile_test_get_temporary_filename_wide(
 	          wide_temporary_filename,
 	          18,
@@ -3335,7 +3525,109 @@ int cfile_test_file_open_wide(
 	libcerror_error_free(
 	 &error );
 
-#endif /* !defined( WINAPI ) */
+#if defined( WINAPI )
+	/* Test opening a file in a non-existent directory
+	 */
+	result = libcfile_file_open_wide(
+	          file,
+	          L"bogus_directory\\bogus",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test opening a file with an invalid filename
+	 */
+	result = libcfile_file_open_wide(
+	          file,
+	          L"bogus*file",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test opening a \\.\Z:\ path (not treated as a device filename)
+	 */
+	result = libcfile_file_open_wide(
+	          file,
+	          L"\\\\.\\Z:\\",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test opening a Windows device filename
+	 */
+	result = libcfile_file_open_wide(
+	          file,
+	          L"\\\\.\\NUL",
+	          LIBCFILE_OPEN_READ,
+	          &error );
+
+	if( result == -1 )
+	{
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	else
+	{
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	result = libcfile_file_close(
+	          file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* defined( WINAPI ) */
 
 	/* Clean up
 	 */
@@ -3364,19 +3656,16 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-#if !defined( WINAPI )
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove_wide(
-		 wide_temporary_filename,
-		 NULL );
-	}
-#endif /* !defined( WINAPI ) */
-
 	if( file != NULL )
 	{
 		libcfile_file_free(
 		 &file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove_wide(
+		 wide_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -3390,25 +3679,20 @@ int cfile_test_file_open_wide_with_error_code(
 {
 	wchar_t wide_source[ 256 ];
 
-#if !defined( WINAPI )
 	char narrow_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
 
 	wchar_t wide_temporary_filename[ 18 ];
 
-#if SIZEOF_WCHAR_T == 4
-	wchar_t invalid_wide_filename[ 2 ]   = { 0xd800, 0 };
-#endif
+#if !defined( WINAPI )
+	wchar_t invalid_wide_filename[ 2 ]   = { (wchar_t) 0xd800, 0 };
 #endif
 	libcerror_error_t *error             = NULL;
 	libcfile_file_t *file                = NULL;
 	uint32_t error_code                  = 0;
 	int result                           = 0;
-
-#if !defined( WINAPI )
 	int temporary_filename_index         = 0;
 	int with_temporary_file              = 0;
-#endif
 
 	/* Initialize test
 	 */
@@ -3444,7 +3728,6 @@ int cfile_test_file_open_wide_with_error_code(
 	 "error",
 	 error );
 
-#if !defined( WINAPI )
 	result = cfile_test_get_temporary_filename(
 	          narrow_temporary_filename,
 	          18,
@@ -3467,8 +3750,6 @@ int cfile_test_file_open_wide_with_error_code(
 	{
 		wide_temporary_filename[ temporary_filename_index ] = (wchar_t) narrow_temporary_filename[ temporary_filename_index ];
 	}
-#endif /* !defined( WINAPI ) */
-
 	/* Test regular cases
 	 */
 	result = libcfile_file_open_wide_with_error_code(
@@ -3521,10 +3802,9 @@ int cfile_test_file_open_wide_with_error_code(
 	 "error",
 	 error );
 
-#if !defined( WINAPI )
 	if( with_temporary_file != 0 )
 	{
-#if !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
 		if( geteuid() != 0 )
 		{
 			/* Test opening a file without access permission
@@ -3556,7 +3836,7 @@ int cfile_test_file_open_wide_with_error_code(
 			 narrow_temporary_filename,
 			 S_IRUSR | S_IWUSR );
 		}
-#endif /* !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
+#endif /* !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
 
 		/* Test opening a non-existent file
 		 */
@@ -3594,7 +3874,7 @@ int cfile_test_file_open_wide_with_error_code(
 		libcerror_error_free(
 		 &error );
 	}
-#if SIZEOF_WCHAR_T == 4
+#if !defined( WINAPI )
 	/* Test opening a file with an invalid wide character filename
 	 */
 	result = libcfile_file_open_wide_with_error_code(
@@ -3615,8 +3895,6 @@ int cfile_test_file_open_wide_with_error_code(
 
 	libcerror_error_free(
 	 &error );
-#endif /* SIZEOF_WCHAR_T == 4 */
-
 #endif /* !defined( WINAPI ) */
 
 	/* Test error cases
@@ -3816,19 +4094,16 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-#if !defined( WINAPI )
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
-#endif /* !defined( WINAPI ) */
-
 	if( file != NULL )
 	{
 		libcfile_file_free(
 		 &file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -3842,17 +4117,13 @@ on_error:
 int cfile_test_file_close(
      void )
 {
-#if !defined( WINAPI )
 	char narrow_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
-#endif
+
 	libcerror_error_t *error             = NULL;
 	libcfile_file_t *file                = NULL;
 	int result                           = 0;
-
-#if !defined( WINAPI )
 	int with_temporary_file              = 0;
-#endif
 
 	/* Test regular cases
 	 */
@@ -3921,8 +4192,7 @@ int cfile_test_file_close(
 	libcerror_error_free(
 	 &error );
 
-#if !defined( WINAPI )
-	/* Test close on an already closed descriptor
+	/* Test close on an invalid handle or already closed descriptor
 	 */
 	result = libcfile_file_initialize(
 	          &file,
@@ -3941,6 +4211,46 @@ int cfile_test_file_close(
 	 "error",
 	 error );
 
+#if defined( WINAPI )
+	( (libcfile_internal_file_t *) file )->handle = NULL;
+
+	result = libcfile_file_close(
+	          file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Restore the handle state
+	 */
+	( (libcfile_internal_file_t *) file )->handle = INVALID_HANDLE_VALUE;
+
+	result = libcfile_file_free(
+	          &file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "file",
+	 file );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+#else
 	result = cfile_test_get_temporary_filename(
 	          narrow_temporary_filename,
 	          18,
@@ -4026,6 +4336,8 @@ int cfile_test_file_close(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
+
+		with_temporary_file = 0;
 	}
 	else
 	{
@@ -4046,10 +4358,9 @@ int cfile_test_file_close(
 		 "error",
 		 error );
 	}
-#if defined( HAVE_CFILE_TEST_MEMORY )
-	with_temporary_file = 0;
+#endif /* defined( WINAPI ) */
 
-	/* Test close with block data where memset fails
+	/* Test close with block data
 	 */
 	result = libcfile_file_initialize(
 	          &file,
@@ -4124,6 +4435,7 @@ int cfile_test_file_close(
 		 "error",
 		 error );
 
+#if defined( HAVE_CFILE_TEST_MEMORY )
 		cfile_test_memset_attempts_before_fail = 0;
 
 		result = libcfile_file_close(
@@ -4133,6 +4445,12 @@ int cfile_test_file_close(
 		if( cfile_test_memset_attempts_before_fail != -1 )
 		{
 			cfile_test_memset_attempts_before_fail = -1;
+
+			if( error != NULL )
+			{
+				libcerror_error_free(
+				 &error );
+			}
 		}
 		else
 		{
@@ -4148,6 +4466,21 @@ int cfile_test_file_close(
 			libcerror_error_free(
 			 &error );
 		}
+#else
+		result = libcfile_file_close(
+		          file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
+
 		result = libcfile_file_free(
 		          &file,
 		          &error );
@@ -4177,6 +4510,8 @@ int cfile_test_file_close(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
+
+		with_temporary_file = 0;
 	}
 	else
 	{
@@ -4197,9 +4532,6 @@ int cfile_test_file_close(
 		 "error",
 		 error );
 	}
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
-#endif /* !defined( WINAPI ) */
-
 	return( 1 );
 
 on_error:
@@ -4208,19 +4540,16 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
-#if !defined( WINAPI )
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
-#endif /* !defined( WINAPI ) */
-
 	if( file != NULL )
 	{
 		libcfile_file_free(
 		 &file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -4472,15 +4801,25 @@ on_error:
 int cfile_test_internal_file_read_buffer_at_offset_with_error_code(
      libcfile_file_t *file )
 {
-	uint8_t buffer[ 32 ];
+	char narrow_temporary_filename[ 18 ] = {
+		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
 
-	libcerror_error_t *error     = NULL;
-	libcfile_file_t *closed_file = NULL;
-	size64_t file_size           = 0;
-	ssize_t read_count           = 0;
-	off64_t offset               = 0;
-	uint32_t error_code          = 0;
-	int result                   = 0;
+	uint8_t buffer[ 32 ];
+	uint8_t write_buffer[ 32 ]           = {
+		'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P',
+		'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '0', '1', '2', '3', '4', '5' };
+
+	libcerror_error_t *error             = NULL;
+	libcfile_file_t *async_file          = NULL;
+	libcfile_file_t *closed_file         = NULL;
+	HANDLE file_handle                   = INVALID_HANDLE_VALUE;
+	size64_t file_size                   = 0;
+	ssize_t read_count                   = 0;
+	ssize_t write_count                  = 0;
+	off64_t offset                       = 0;
+	uint32_t error_code                  = 0;
+	int result                           = 0;
+	int with_temporary_file              = 0;
 
 	/* Initialize test
 	 */
@@ -4535,6 +4874,186 @@ int cfile_test_internal_file_read_buffer_at_offset_with_error_code(
 	CFILE_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+	/* Test asynchronous IO read and EOF handling
+	 */
+	result = cfile_test_get_temporary_filename(
+	          narrow_temporary_filename,
+	          18,
+	          &error );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	with_temporary_file = result;
+
+	if( with_temporary_file != 0 )
+	{
+		result = libcfile_file_initialize(
+		          &async_file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "async_file",
+		 async_file );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_file_open(
+		          async_file,
+		          narrow_temporary_filename,
+		          LIBCFILE_OPEN_WRITE,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		write_count = libcfile_file_write_buffer(
+		               async_file,
+		               write_buffer,
+		               32,
+		               &error );
+
+		CFILE_TEST_ASSERT_EQUAL_SSIZE(
+		 "write_count",
+		 write_count,
+		 (ssize_t) 32 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_file_close(
+		          async_file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		file_handle = CreateFileA(
+		               (LPCSTR) narrow_temporary_filename,
+		               GENERIC_READ,
+		               FILE_SHARE_READ | FILE_SHARE_WRITE,
+		               NULL,
+		               OPEN_EXISTING,
+		               FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED,
+		               NULL );
+
+		CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+		 "file_handle",
+		 (intptr_t) file_handle,
+		 (intptr_t) INVALID_HANDLE_VALUE );
+
+		( (libcfile_internal_file_t *) async_file )->handle              = file_handle;
+		( (libcfile_internal_file_t *) async_file )->use_asynchronous_io = 1;
+		( (libcfile_internal_file_t *) async_file )->size                = 32;
+
+		read_count = libcfile_internal_file_read_buffer_at_offset_with_error_code(
+		              (libcfile_internal_file_t *) async_file,
+		              0,
+		              buffer,
+		              32,
+		              &error_code,
+		              &error );
+
+		CFILE_TEST_ASSERT_EQUAL_SSIZE(
+		 "read_count",
+		 read_count,
+		 (ssize_t) 32 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		/* Test reading at EOF with overlapped IO (ERROR_HANDLE_EOF)
+		 */
+		read_count = libcfile_internal_file_read_buffer_at_offset_with_error_code(
+		              (libcfile_internal_file_t *) async_file,
+		              32,
+		              buffer,
+		              32,
+		              &error_code,
+		              &error );
+
+		CFILE_TEST_ASSERT_EQUAL_SSIZE(
+		 "read_count",
+		 read_count,
+		 (ssize_t) 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_file_close(
+		          async_file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_file_free(
+		          &async_file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "async_file",
+		 async_file );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_file_remove(
+		          narrow_temporary_filename,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		with_temporary_file = 0;
+	}
 
 	/* Test error cases
 	 */
@@ -4706,10 +5225,22 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	if( async_file != NULL )
+	{
+		libcfile_file_free(
+		 &async_file,
+		 NULL );
+	}
 	if( closed_file != NULL )
 	{
 		libcfile_file_free(
 		 &closed_file,
+		 NULL );
+	}
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
 		 NULL );
 	}
 	return( 0 );
@@ -4723,32 +5254,31 @@ on_error:
 int cfile_test_file_read_buffer_with_error_code(
      libcfile_file_t *file )
 {
-	uint8_t buffer[ 32 ];
-
-#if !defined( WINAPI )
 	char narrow_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
 
+	uint8_t buffer[ 32 ];
 	uint8_t read_buffer[ 4096 ]          = { 0 };
 	uint8_t write_buffer[ 1024 ]         = { 0 };
-#endif
+
 	libcerror_error_t *error             = NULL;
 	libcfile_file_t *closed_file         = NULL;
+	libcfile_file_t *test_file           = NULL;
+	uint8_t *block_data                  = NULL;
 	size64_t file_size                   = 0;
+	ssize_t expected_read_count          = 0;
 	ssize_t read_count                   = 0;
+	ssize_t write_count                  = 0;
 	off64_t offset                       = 0;
 	uint32_t error_code                  = 0;
 	int result                           = 0;
+	int with_temporary_file              = 0;
 
 #if defined( WINAPI )
+	LARGE_INTEGER large_integer_offset;
 	HANDLE file_handle                   = INVALID_HANDLE_VALUE;
 #else
-	libcfile_file_t *test_file           = NULL;
-	uint8_t *block_data                  = NULL;
-	ssize_t expected_read_count          = 0;
-	ssize_t write_count                  = 0;
 	int file_descriptor                  = -1;
-	int with_temporary_file              = 0;
 #endif /* defined( WINAPI ) */
 
 	/* Initialize test
@@ -4917,8 +5447,7 @@ int cfile_test_file_read_buffer_with_error_code(
 	libcerror_error_free(
 	 &error );
 
-#if !defined( WINAPI )
-	/* Test an aligned block data read that fails with a closed file descriptor
+	/* Test an aligned block data read that fails with a closed file handle or descriptor
 	 */
 	result = libcfile_file_initialize(
 	          &test_file,
@@ -5042,8 +5571,13 @@ int cfile_test_file_read_buffer_with_error_code(
 		 "error",
 		 error );
 
+#if defined( WINAPI )
+		CloseHandle(
+		 ( (libcfile_internal_file_t *) test_file )->handle );
+#else
 		close(
 		 ( (libcfile_internal_file_t *) test_file )->descriptor );
+#endif
 
 		read_count = libcfile_file_read_buffer_with_error_code(
 		              test_file,
@@ -5064,9 +5598,13 @@ int cfile_test_file_read_buffer_with_error_code(
 		libcerror_error_free(
 		 &error );
 
-		/* The file descriptor is already closed, clear the state
+		/* The file handle or descriptor is already closed, clear the state
 		 */
+#if defined( WINAPI )
+		( (libcfile_internal_file_t *) test_file )->handle = INVALID_HANDLE_VALUE;
+#else
 		( (libcfile_internal_file_t *) test_file )->descriptor = -1;
+#endif
 
 		result = libcfile_file_open(
 		          test_file,
@@ -5111,11 +5649,16 @@ int cfile_test_file_read_buffer_with_error_code(
 		 "error",
 		 error );
 
+#if defined( WINAPI )
+		CloseHandle(
+		 ( (libcfile_internal_file_t *) test_file )->handle );
+#else
 		close(
 		 ( (libcfile_internal_file_t *) test_file )->descriptor );
+#endif
 
 		/* Test a direct read without block size that fails
-		 * with a closed file descriptor
+		 * with a closed file handle or descriptor
 		 */
 		read_count = libcfile_file_read_buffer_with_error_code(
 		              test_file,
@@ -5136,9 +5679,13 @@ int cfile_test_file_read_buffer_with_error_code(
 		libcerror_error_free(
 		 &error );
 
-		/* The file descriptor is already closed, clear the state
+		/* The file handle or descriptor is already closed, clear the state
 		 */
+#if defined( WINAPI )
+		( (libcfile_internal_file_t *) test_file )->handle = INVALID_HANDLE_VALUE;
+#else
 		( (libcfile_internal_file_t *) test_file )->descriptor = -1;
+#endif
 
 		result = libcfile_file_free(
 		          &test_file,
@@ -5193,7 +5740,7 @@ int cfile_test_file_read_buffer_with_error_code(
 	}
 	/* Test block data based reads
 	 */
-	if( ( ( file_size % 512 ) == 0 )
+	if( ( ( file_size % 1024 ) == 0 )
 	 && ( file_size >= 2048 ) )
 	{
 		/* Read the first bytes with a remainder read
@@ -5310,6 +5857,21 @@ int cfile_test_file_read_buffer_with_error_code(
 
 		/* Test reads at the end of the file
 		 */
+		offset = libcfile_file_seek_offset(
+		          file,
+		          (off64_t) file_size,
+		          SEEK_SET,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT64(
+		 "offset",
+		 offset,
+		 (int64_t) file_size );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
 		read_count = libcfile_file_read_buffer_with_error_code(
 		              file,
 		              read_buffer,
@@ -5443,6 +6005,12 @@ int cfile_test_file_read_buffer_with_error_code(
 		if( cfile_test_memset_attempts_before_fail != -1 )
 		{
 			cfile_test_memset_attempts_before_fail = -1;
+
+			if( error != NULL )
+			{
+				libcerror_error_free(
+				 &error );
+			}
 		}
 		else
 		{
@@ -5558,6 +6126,12 @@ int cfile_test_file_read_buffer_with_error_code(
 		if( cfile_test_memset_attempts_before_fail != -1 )
 		{
 			cfile_test_memset_attempts_before_fail = -1;
+
+			if( error != NULL )
+			{
+				libcerror_error_free(
+				 &error );
+			}
 		}
 		else
 		{
@@ -5694,10 +6268,24 @@ int cfile_test_file_read_buffer_with_error_code(
 
 		( (libcfile_internal_file_t *) file )->block_data_offset = 0;
 
+#if defined( WINAPI )
+#if defined( __BORLANDC__ ) && __BORLANDC__ <= 0x0520
+		large_integer_offset.QuadPart = (LONGLONG) ( file_size - 64 );
+#else
+		large_integer_offset.LowPart  = (DWORD) ( 0x0ffffffffUL & ( file_size - 64 ) );
+		large_integer_offset.HighPart = (LONG) ( ( file_size - 64 ) >> 32 );
+#endif
+		SetFilePointerEx(
+		 ( (libcfile_internal_file_t *) file )->handle,
+		 large_integer_offset,
+		 NULL,
+		 FILE_BEGIN );
+#else
 		lseek(
 		 ( (libcfile_internal_file_t *) file )->descriptor,
 		 (off_t) ( file_size - 64 ),
 		 SEEK_SET );
+#endif
 
 		read_count = libcfile_file_read_buffer_with_error_code(
 		              file,
@@ -5815,8 +6403,6 @@ int cfile_test_file_read_buffer_with_error_code(
 	 "error",
 	 error );
 
-#endif /* !defined( WINAPI ) */
-
 	/* Initialize test
 	 */
 	result = libcfile_file_initialize(
@@ -5890,21 +6476,18 @@ on_error:
 		 &closed_file,
 		 NULL );
 	}
-#if !defined( WINAPI )
-	if( with_temporary_file != 0 )
-	{
-		libcfile_file_remove(
-		 narrow_temporary_filename,
-		 NULL );
-	}
 	if( test_file != NULL )
 	{
 		libcfile_file_free(
 		 &test_file,
 		 NULL );
 	}
-#endif /* !defined( WINAPI ) */
-
+	if( with_temporary_file != 0 )
+	{
+		libcfile_file_remove(
+		 narrow_temporary_filename,
+		 NULL );
+	}
 	return( 0 );
 }
 
@@ -6158,20 +6741,21 @@ on_error:
 int cfile_test_internal_file_get_size(
      libcfile_file_t *file )
 {
-#if !defined( WINAPI )
 	char narrow_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
-#endif
+
 	libcerror_error_t *error             = NULL;
+	libcfile_file_t *bad_file            = NULL;
 	libcfile_file_t *closed_file         = NULL;
 	size64_t size                        = 0;
 	int result                           = 0;
-
-#if !defined( WINAPI )
-	libcfile_file_t *bad_file            = NULL;
 	int with_temporary_file              = 0;
-#endif
-#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+
+#if defined( WINAPI )
+	libcfile_file_t *device_file         = NULL;
+	HANDLE device_handle                 = INVALID_HANDLE_VALUE;
+	uint8_t is_device_filename           = 0;
+#elif !defined( __MINGW32__ )
 	libcfile_file_t *device_file         = NULL;
 #endif
 
@@ -6191,7 +6775,104 @@ int cfile_test_internal_file_get_size(
 	 "error",
 	 error );
 
-#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+#if defined( WINAPI )
+	/* Test get size on a file flagged as a device filename
+	 */
+	is_device_filename = ( (libcfile_internal_file_t *) file )->is_device_filename;
+
+	( (libcfile_internal_file_t *) file )->is_device_filename = 1;
+
+	result = libcfile_internal_file_get_size(
+	          (libcfile_internal_file_t *) file,
+	          &size,
+	          &error );
+
+	( (libcfile_internal_file_t *) file )->is_device_filename = is_device_filename;
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test get size on a physical drive handle where GetFileSizeEx fails
+	 */
+	device_handle = CreateFileA(
+	                 (LPCSTR) "\\\\.\\PhysicalDrive0",
+	                 0,
+	                 FILE_SHARE_READ | FILE_SHARE_WRITE,
+	                 NULL,
+	                 OPEN_EXISTING,
+	                 0,
+	                 NULL );
+
+	if( device_handle != INVALID_HANDLE_VALUE )
+	{
+		result = libcfile_file_initialize(
+		          &device_file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "device_file",
+		 device_file );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		( (libcfile_internal_file_t *) device_file )->handle = device_handle;
+
+		result = libcfile_internal_file_get_size(
+		          (libcfile_internal_file_t *) device_file,
+		          &size,
+		          &error );
+
+		( (libcfile_internal_file_t *) device_file )->handle = INVALID_HANDLE_VALUE;
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libcfile_file_free(
+		          &device_file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "device_file",
+		 device_file );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		CloseHandle(
+		 device_handle );
+
+		device_handle = INVALID_HANDLE_VALUE;
+	}
+
+#elif !defined( __MINGW32__ )
 	/* Test get size on a device file
 	 */
 	result = libcfile_file_initialize(
@@ -6360,7 +7041,7 @@ int cfile_test_internal_file_get_size(
 	 "error",
 	 error );
 
-#endif /* !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
+#endif /* defined( WINAPI ) */
 
 	/* Test error cases
 	 */
@@ -6481,8 +7162,7 @@ int cfile_test_internal_file_get_size(
 	}
 #endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
 
-#if !defined( WINAPI )
-	/* Test get size with a closed file descriptor
+	/* Test get size with a closed file handle or descriptor
 	 */
 	result = cfile_test_get_temporary_filename(
 	          narrow_temporary_filename,
@@ -6534,8 +7214,13 @@ int cfile_test_internal_file_get_size(
 		 "error",
 		 error );
 
+#if defined( WINAPI )
+		CloseHandle(
+		 ( (libcfile_internal_file_t *) bad_file )->handle );
+#else
 		close(
 		 ( (libcfile_internal_file_t *) bad_file )->descriptor );
+#endif
 
 		result = libcfile_internal_file_get_size(
 		          (libcfile_internal_file_t *) bad_file,
@@ -6554,9 +7239,13 @@ int cfile_test_internal_file_get_size(
 		libcerror_error_free(
 		 &error );
 
-		/* The file descriptor is already closed, clear the state
+		/* The file handle or descriptor is already closed, clear the state
 		 */
+#if defined( WINAPI )
+		( (libcfile_internal_file_t *) bad_file )->handle = INVALID_HANDLE_VALUE;
+#else
 		( (libcfile_internal_file_t *) bad_file )->descriptor = -1;
+#endif
 
 		result = libcfile_file_free(
 		          &bad_file,
@@ -6587,9 +7276,9 @@ int cfile_test_internal_file_get_size(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-	}
-#endif /* !defined( WINAPI ) */
 
+		with_temporary_file = 0;
+	}
 	return( 1 );
 
 on_error:
@@ -6610,7 +7299,21 @@ on_error:
 		 &closed_file,
 		 NULL );
 	}
-#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+#if defined( WINAPI )
+	if( device_file != NULL )
+	{
+		( (libcfile_internal_file_t *) device_file )->handle = INVALID_HANDLE_VALUE;
+
+		libcfile_file_free(
+		 &device_file,
+		 NULL );
+	}
+	if( device_handle != INVALID_HANDLE_VALUE )
+	{
+		CloseHandle(
+		 device_handle );
+	}
+#elif !defined( __MINGW32__ )
 	if( device_file != NULL )
 	{
 		libcfile_file_free(
@@ -6618,7 +7321,6 @@ on_error:
 		 NULL );
 	}
 #endif
-#if !defined( WINAPI )
 	if( bad_file != NULL )
 	{
 		libcfile_file_free(
@@ -6631,8 +7333,6 @@ on_error:
 		 narrow_temporary_filename,
 		 NULL );
 	}
-#endif /* !defined( WINAPI ) */
-
 	return( 0 );
 }
 
@@ -6717,19 +7417,21 @@ on_error:
 int cfile_test_file_is_device(
      libcfile_file_t *file )
 {
-#if !defined( WINAPI )
 	char narrow_temporary_filename[ 18 ] = {
 		'c', 'f', 'i', 'l', 'e', '_', 't', 'e', 's', 't', '_', 'X', 'X', 'X', 'X', 'X', 'X', 0 };
-#endif
+
 	libcerror_error_t *error             = NULL;
+	libcfile_file_t *bad_file            = NULL;
 	libcfile_file_t *closed_file         = NULL;
 	int result                           = 0;
-
-#if !defined( WINAPI )
-	libcfile_file_t *bad_file            = NULL;
 	int with_temporary_file              = 0;
-#endif
-#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+
+#if defined( WINAPI )
+	libcfile_file_t *pipe_file           = NULL;
+	HANDLE read_pipe_handle              = INVALID_HANDLE_VALUE;
+	HANDLE write_pipe_handle             = INVALID_HANDLE_VALUE;
+	uint8_t is_device_filename           = 0;
+#elif !defined( __MINGW32__ )
 	libcfile_file_t *device_file         = NULL;
 #endif
 
@@ -6748,7 +7450,97 @@ int cfile_test_file_is_device(
 	 "error",
 	 error );
 
-#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+#if defined( WINAPI )
+	/* Test a disk file flagged as a device filename
+	 */
+	is_device_filename = ( (libcfile_internal_file_t *) file )->is_device_filename;
+
+	( (libcfile_internal_file_t *) file )->is_device_filename = 1;
+
+	result = libcfile_file_is_device(
+	          file,
+	          &error );
+
+	( (libcfile_internal_file_t *) file )->is_device_filename = is_device_filename;
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test a pipe handle (FILE_TYPE_PIPE)
+	 */
+	if( CreatePipe(
+	     &read_pipe_handle,
+	     &write_pipe_handle,
+	     NULL,
+	     0 ) != 0 )
+	{
+		result = libcfile_file_initialize(
+		          &pipe_file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "pipe_file",
+		 pipe_file );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		( (libcfile_internal_file_t *) pipe_file )->handle = read_pipe_handle;
+
+		result = libcfile_file_is_device(
+		          pipe_file,
+		          &error );
+
+		( (libcfile_internal_file_t *) pipe_file )->handle = INVALID_HANDLE_VALUE;
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcfile_file_free(
+		          &pipe_file,
+		          &error );
+
+		CFILE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "pipe_file",
+		 pipe_file );
+
+		CFILE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		CloseHandle(
+		 read_pipe_handle );
+		CloseHandle(
+		 write_pipe_handle );
+
+		read_pipe_handle  = INVALID_HANDLE_VALUE;
+		write_pipe_handle = INVALID_HANDLE_VALUE;
+	}
+
+#elif !defined( __MINGW32__ )
 	result = libcfile_file_initialize(
 	          &device_file,
 	          &error );
@@ -6824,7 +7616,7 @@ int cfile_test_file_is_device(
 	 "error",
 	 error );
 
-#endif /* !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ ) */
+#endif /* defined( WINAPI ) */
 
 	/* Test error cases
 	 */
@@ -6925,8 +7717,7 @@ int cfile_test_file_is_device(
 	}
 #endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
 
-#if !defined( WINAPI )
-	/* Test is device with a closed file descriptor
+	/* Test is device with a closed file handle or descriptor
 	 */
 	result = cfile_test_get_temporary_filename(
 	          narrow_temporary_filename,
@@ -6978,8 +7769,13 @@ int cfile_test_file_is_device(
 		 "error",
 		 error );
 
+#if defined( WINAPI )
+		CloseHandle(
+		 ( (libcfile_internal_file_t *) bad_file )->handle );
+#else
 		close(
 		 ( (libcfile_internal_file_t *) bad_file )->descriptor );
+#endif
 
 		result = libcfile_file_is_device(
 		          bad_file,
@@ -6997,9 +7793,13 @@ int cfile_test_file_is_device(
 		libcerror_error_free(
 		 &error );
 
-		/* The file descriptor is already closed, clear the state
+		/* The file handle or descriptor is already closed, clear the state
 		 */
+#if defined( WINAPI )
+		( (libcfile_internal_file_t *) bad_file )->handle = INVALID_HANDLE_VALUE;
+#else
 		( (libcfile_internal_file_t *) bad_file )->descriptor = -1;
+#endif
 
 		result = libcfile_file_free(
 		          &bad_file,
@@ -7030,9 +7830,9 @@ int cfile_test_file_is_device(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-	}
-#endif /* !defined( WINAPI ) */
 
+		with_temporary_file = 0;
+	}
 	return( 1 );
 
 on_error:
@@ -7047,7 +7847,26 @@ on_error:
 		 &closed_file,
 		 NULL );
 	}
-#if !defined( WINAPI ) && !defined( __CYGWIN__ ) && !defined( __MINGW32__ )
+#if defined( WINAPI )
+	if( pipe_file != NULL )
+	{
+		( (libcfile_internal_file_t *) pipe_file )->handle = INVALID_HANDLE_VALUE;
+
+		libcfile_file_free(
+		 &pipe_file,
+		 NULL );
+	}
+	if( read_pipe_handle != INVALID_HANDLE_VALUE )
+	{
+		CloseHandle(
+		 read_pipe_handle );
+	}
+	if( write_pipe_handle != INVALID_HANDLE_VALUE )
+	{
+		CloseHandle(
+		 write_pipe_handle );
+	}
+#elif !defined( __MINGW32__ )
 	if( device_file != NULL )
 	{
 		libcfile_file_free(
@@ -7055,7 +7874,6 @@ on_error:
 		 NULL );
 	}
 #endif
-#if !defined( WINAPI )
 	if( bad_file != NULL )
 	{
 		libcfile_file_free(
@@ -7068,8 +7886,6 @@ on_error:
 		 narrow_temporary_filename,
 		 NULL );
 	}
-#endif /* !defined( WINAPI ) */
-
 	return( 0 );
 }
 
@@ -7112,7 +7928,45 @@ int cfile_test_internal_file_io_control_read_with_error_code(
 
 	/* Test regular cases
 	 */
-#if defined( HAVE_IOCTL ) && defined( HAVE_LINUX_FS_H ) && defined( FIOCLEX ) && !defined( WINAPI )
+#if defined( WINAPI )
+	if( result == 0 )
+	{
+#if defined( FSCTL_GET_COMPRESSION )
+		/* Test an IO control read that succeeds on a regular NTFS file
+		 */
+		read_count = libcfile_internal_file_io_control_read_with_error_code(
+		              (libcfile_internal_file_t *) file,
+		              (uint32_t) FSCTL_GET_COMPRESSION,
+		              NULL,
+		              0,
+		              data,
+		              2,
+		              &error_code,
+		              &error );
+
+		if( read_count == -1 )
+		{
+			CFILE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		else
+		{
+			CFILE_TEST_ASSERT_EQUAL_SSIZE(
+			 "read_count",
+			 read_count,
+			 (ssize_t) 2 );
+
+			CFILE_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+#endif /* defined( FSCTL_GET_COMPRESSION ) */
+	}
+#elif defined( HAVE_IOCTL ) && defined( FIOCLEX )
 	if( result == 0 )
 	{
 		/* Test an IO control read that succeeds on a regular file
@@ -7137,7 +7991,7 @@ int cfile_test_internal_file_io_control_read_with_error_code(
 		 "error",
 		 error );
 	}
-#endif /* defined( HAVE_IOCTL ) && defined( HAVE_LINUX_FS_H ) && defined( FIOCLEX ) && !defined( WINAPI ) */
+#endif /* defined( WINAPI ) */
 
 	/* Test error cases
 	 */
@@ -7316,7 +8170,37 @@ int cfile_test_internal_file_io_control_read_with_error_code(
 
 #endif /* ( UINT32_MAX < SSIZE_MAX ) */
 
-#if defined( HAVE_IOCTL ) && !defined( WINAPI )
+#if defined( WINAPI )
+#if defined( IOCTL_DISK_GET_LENGTH_INFO )
+	if( result == 0 )
+	{
+		/* Test an IO control read that fails on a regular file
+		 */
+		read_count = libcfile_internal_file_io_control_read_with_error_code(
+		              (libcfile_internal_file_t *) file,
+		              (uint32_t) IOCTL_DISK_GET_LENGTH_INFO,
+		              NULL,
+		              0,
+		              data,
+		              128,
+		              &error_code,
+		              &error );
+
+		CFILE_TEST_ASSERT_EQUAL_SSIZE(
+		 "read_count",
+		 read_count,
+		 (ssize_t) -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( IOCTL_DISK_GET_LENGTH_INFO ) */
+
+#elif defined( HAVE_IOCTL )
 	read_count = libcfile_internal_file_io_control_read_with_error_code(
 	              (libcfile_internal_file_t *) file,
 	              0,
@@ -7339,33 +8223,43 @@ int cfile_test_internal_file_io_control_read_with_error_code(
 	libcerror_error_free(
 	 &error );
 
-#if defined( HAVE_LINUX_FS_H ) && defined( BLKSSZGET )
-	/* Test an IO control read that fails on a regular file
-	 */
-	read_count = libcfile_internal_file_io_control_read_with_error_code(
-	              (libcfile_internal_file_t *) file,
-	              (uint32_t) BLKSSZGET,
-	              NULL,
-	              0,
-	              data,
-	              128,
-	              &error_code,
-	              &error );
+#if defined( BLKSSZGET ) || defined( DIOCGSECTORSIZE ) || defined( DKIOCGETBLOCKSIZE ) || defined( DIOCGDINFO )
+	if( result == 0 )
+	{
+		/* Test an IO control read that fails on a regular file
+		 */
+		read_count = libcfile_internal_file_io_control_read_with_error_code(
+		              (libcfile_internal_file_t *) file,
+#if defined( BLKSSZGET )
+		              (uint32_t) BLKSSZGET,
+#elif defined( DIOCGSECTORSIZE )
+		              (uint32_t) DIOCGSECTORSIZE,
+#elif defined( DKIOCGETBLOCKSIZE )
+		              (uint32_t) DKIOCGETBLOCKSIZE,
+#elif defined( DIOCGDINFO )
+		              (uint32_t) DIOCGDINFO,
+#endif
+		              NULL,
+		              0,
+		              data,
+		              128,
+		              &error_code,
+		              &error );
 
-	CFILE_TEST_ASSERT_EQUAL_SSIZE(
-	 "read_count",
-	 read_count,
-	 (ssize_t) -1 );
+		CFILE_TEST_ASSERT_EQUAL_SSIZE(
+		 "read_count",
+		 read_count,
+		 (ssize_t) -1 );
 
-	CFILE_TEST_ASSERT_IS_NOT_NULL(
-	 "error",
-	 error );
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
 
-	libcerror_error_free(
-	 &error );
-
-#endif /* defined( HAVE_LINUX_FS_H ) && defined( BLKSSZGET ) */
-#endif /* defined( HAVE_IOCTL ) && !defined( WINAPI ) */
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( BLKSSZGET ) || defined( DIOCGSECTORSIZE ) || defined( DKIOCGETBLOCKSIZE ) || defined( DIOCGDINFO ) */
+#endif /* defined( WINAPI ) */
 
 	return( 1 );
 
@@ -7388,8 +8282,12 @@ on_error:
 int cfile_test_internal_file_determine_block_size(
      libcfile_file_t *file )
 {
-	libcerror_error_t *error = NULL;
-	int result               = 0;
+	libcerror_error_t *error     = NULL;
+	int result                   = 0;
+
+#if defined( WINAPI )
+	libcfile_file_t *closed_file = NULL;
+#endif
 
 	/* Test regular cases
 	 * On a regular file the block size cannot be determined
@@ -7407,6 +8305,72 @@ int cfile_test_internal_file_determine_block_size(
 	CFILE_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+	result = libcfile_internal_file_set_block_size(
+	          (libcfile_internal_file_t *) file,
+	          0,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if defined( WINAPI )
+	/* Test determine block size on a closed file where WINAPI query fails
+	 */
+	result = libcfile_file_initialize(
+	          &closed_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "closed_file",
+	 closed_file );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_internal_file_determine_block_size(
+	          (libcfile_internal_file_t *) closed_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_free(
+	          &closed_file,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "closed_file",
+	 closed_file );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* defined( WINAPI ) */
 
 #if defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) && defined( __GLIBC__ ) && defined( HAVE_IOCTL ) && defined( BLKSSZGET ) && !defined( WINAPI )
 	/* Test determine block size with ioctl BLKSSZGET succeeding
@@ -7531,6 +8495,14 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+#if defined( WINAPI )
+	if( closed_file != NULL )
+	{
+		libcfile_file_free(
+		 &closed_file,
+		 NULL );
+	}
+#endif
 	return( 0 );
 }
 
@@ -7564,17 +8536,17 @@ int cfile_test_file_io_control_read(
 	 "error",
 	 error );
 
-#if defined( HAVE_IOCTL ) && defined( HAVE_LINUX_FS_H ) && !defined( WINAPI )
+#if defined( WINAPI )
 	/* Test regular cases
 	 */
 	if( result == 0 )
 	{
-#if defined( BLKSSZGET )
+#if defined( IOCTL_DISK_GET_LENGTH_INFO )
 		/* Test an IO control read that fails on a regular file
 		 */
 		read_count = libcfile_file_io_control_read(
 		              file,
-		              (uint32_t) BLKSSZGET,
+		              (uint32_t) IOCTL_DISK_GET_LENGTH_INFO,
 		              NULL,
 		              0,
 		              data,
@@ -7592,7 +8564,78 @@ int cfile_test_file_io_control_read(
 
 		libcerror_error_free(
 		 &error );
+#endif /* defined( IOCTL_DISK_GET_LENGTH_INFO ) */
+#if defined( FSCTL_GET_COMPRESSION )
+		/* Test an IO control read that succeeds on a regular NTFS file
+		 */
+		read_count = libcfile_file_io_control_read(
+		              file,
+		              (uint32_t) FSCTL_GET_COMPRESSION,
+		              NULL,
+		              0,
+		              data,
+		              2,
+		              &error );
+
+		if( read_count == -1 )
+		{
+			CFILE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		else
+		{
+			CFILE_TEST_ASSERT_EQUAL_SSIZE(
+			 "read_count",
+			 read_count,
+			 (ssize_t) 2 );
+
+			CFILE_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+#endif /* defined( FSCTL_GET_COMPRESSION ) */
+	}
+#elif defined( HAVE_IOCTL )
+	/* Test regular cases
+	 */
+	if( result == 0 )
+	{
+#if defined( BLKSSZGET ) || defined( DIOCGSECTORSIZE ) || defined( DKIOCGETBLOCKSIZE ) || defined( DIOCGDINFO )
+		/* Test an IO control read that fails on a regular file
+		 */
+		read_count = libcfile_file_io_control_read(
+		              file,
+#if defined( BLKSSZGET )
+		              (uint32_t) BLKSSZGET,
+#elif defined( DIOCGSECTORSIZE )
+		              (uint32_t) DIOCGSECTORSIZE,
+#elif defined( DKIOCGETBLOCKSIZE )
+		              (uint32_t) DKIOCGETBLOCKSIZE,
+#elif defined( DIOCGDINFO )
+		              (uint32_t) DIOCGDINFO,
 #endif
+		              NULL,
+		              0,
+		              data,
+		              128,
+		              &error );
+
+		CFILE_TEST_ASSERT_EQUAL_SSIZE(
+		 "read_count",
+		 read_count,
+		 (ssize_t) -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+#endif /* defined( BLKSSZGET ) || defined( DIOCGSECTORSIZE ) || defined( DKIOCGETBLOCKSIZE ) || defined( DIOCGDINFO ) */
 #if defined( FIOCLEX )
 		/* Test an IO control read that succeeds on a regular file
 		 * FIOCLEX sets the close-on-exec flag
@@ -7614,9 +8657,9 @@ int cfile_test_file_io_control_read(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-#endif
+#endif /* defined( FIOCLEX ) */
 	}
-#endif /* defined( HAVE_IOCTL ) && defined( HAVE_LINUX_FS_H ) && !defined( WINAPI ) */
+#endif /* defined( WINAPI ) */
 
 	/* Test error cases
 	 */
@@ -7681,17 +8724,17 @@ int cfile_test_file_io_control_read_with_error_code(
 	 "error",
 	 error );
 
-#if defined( HAVE_IOCTL ) && defined( HAVE_LINUX_FS_H ) && !defined( WINAPI )
+#if defined( WINAPI )
 	/* Test regular cases
 	 */
 	if( result == 0 )
 	{
-#if defined( BLKSSZGET )
+#if defined( IOCTL_DISK_GET_LENGTH_INFO )
 		/* Test an IO control read that fails on a regular file
 		 */
 		read_count = libcfile_file_io_control_read_with_error_code(
 		              file,
-		              (uint32_t) BLKSSZGET,
+		              (uint32_t) IOCTL_DISK_GET_LENGTH_INFO,
 		              NULL,
 		              0,
 		              data,
@@ -7710,7 +8753,80 @@ int cfile_test_file_io_control_read_with_error_code(
 
 		libcerror_error_free(
 		 &error );
+#endif /* defined( IOCTL_DISK_GET_LENGTH_INFO ) */
+#if defined( FSCTL_GET_COMPRESSION )
+		/* Test an IO control read that succeeds on a regular NTFS file
+		 */
+		read_count = libcfile_file_io_control_read_with_error_code(
+		              file,
+		              (uint32_t) FSCTL_GET_COMPRESSION,
+		              NULL,
+		              0,
+		              data,
+		              2,
+		              &error_code,
+		              &error );
+
+		if( read_count == -1 )
+		{
+			CFILE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		else
+		{
+			CFILE_TEST_ASSERT_EQUAL_SSIZE(
+			 "read_count",
+			 read_count,
+			 (ssize_t) 2 );
+
+			CFILE_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+#endif /* defined( FSCTL_GET_COMPRESSION ) */
+	}
+#elif defined( HAVE_IOCTL )
+	/* Test regular cases
+	 */
+	if( result == 0 )
+	{
+#if defined( BLKSSZGET ) || defined( DIOCGSECTORSIZE ) || defined( DKIOCGETBLOCKSIZE ) || defined( DIOCGDINFO )
+		/* Test an IO control read that fails on a regular file
+		 */
+		read_count = libcfile_file_io_control_read_with_error_code(
+		              file,
+#if defined( BLKSSZGET )
+		              (uint32_t) BLKSSZGET,
+#elif defined( DIOCGSECTORSIZE )
+		              (uint32_t) DIOCGSECTORSIZE,
+#elif defined( DKIOCGETBLOCKSIZE )
+		              (uint32_t) DKIOCGETBLOCKSIZE,
+#elif defined( DIOCGDINFO )
+		              (uint32_t) DIOCGDINFO,
 #endif
+		              NULL,
+		              0,
+		              data,
+		              128,
+		              &error_code,
+		              &error );
+
+		CFILE_TEST_ASSERT_EQUAL_SSIZE(
+		 "read_count",
+		 read_count,
+		 (ssize_t) -1 );
+
+		CFILE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+#endif /* defined( BLKSSZGET ) || defined( DIOCGSECTORSIZE ) || defined( DKIOCGETBLOCKSIZE ) || defined( DIOCGDINFO ) */
 #if defined( FIOCLEX )
 		/* Test an IO control read that succeeds on a regular file
 		 * FIOCLEX sets the close-on-exec flag
@@ -7733,9 +8849,9 @@ int cfile_test_file_io_control_read_with_error_code(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-#endif
+#endif /* defined( FIOCLEX ) */
 	}
-#endif /* defined( HAVE_IOCTL ) && defined( HAVE_LINUX_FS_H ) && !defined( WINAPI ) */
+#endif /* defined( WINAPI ) */
 
 	/* Test error cases
 	 */
@@ -8104,6 +9220,38 @@ int cfile_test_internal_file_set_block_size(
 	 "error",
 	 error );
 
+	/* Test setting the same block size
+	 */
+	result = libcfile_internal_file_set_block_size(
+	          (libcfile_internal_file_t *) file,
+	          512,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test changing the block size directly
+	 */
+	result = libcfile_internal_file_set_block_size(
+	          (libcfile_internal_file_t *) file,
+	          1024,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	/* Clean up
 	 */
 	result = libcfile_internal_file_set_block_size(
@@ -8122,6 +9270,27 @@ int cfile_test_internal_file_set_block_size(
 
 	/* Test error cases
 	 */
+#if defined( __FreeBSD__ ) || defined( __NetBSD__ ) || defined( __OpenBSD__ )
+	/* Test non-power-of-2 block size where posix_memalign fails
+	 */
+	result = libcfile_internal_file_set_block_size(
+	          (libcfile_internal_file_t *) file,
+	          3,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* defined( __FreeBSD__ ) || defined( __NetBSD__ ) || defined( __OpenBSD__ ) */
 	result = libcfile_internal_file_set_block_size(
 	          NULL,
 	          512,

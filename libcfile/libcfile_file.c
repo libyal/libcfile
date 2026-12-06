@@ -1910,34 +1910,107 @@ ssize_t libcfile_file_read_buffer_with_error_code(
 		              error_code,
 		              error );
 
-		if( ( internal_file->block_size == 0 )
-		 && ( read_count < 0 ) )
+		if( ( internal_file->block_size != 0 )
+		 && ( read_count == -1 )
+		 && ( *error_code == ERROR_INVALID_PARAMETER ) )
 		{
-			result = 0;
-		}
-		else if( ( internal_file->block_size != 0 )
-		      && ( read_count != (ssize_t) read_size ) )
-		{
-			result = 0;
+			/* A Windows device can require the destination buffer to be aligned
+			 * Fall back to reading block-by-block through block_data
+			 */
+			libcerror_error_free(
+			 error );
+
+			*error_code = 0;
+
+			while( read_size > 0 )
+			{
+				if( memory_set(
+				     internal_file->block_data,
+				     0,
+				     internal_file->block_size ) == NULL )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_MEMORY,
+					 LIBCERROR_MEMORY_ERROR_SET_FAILED,
+					 "%s: unable to clear block data.",
+					 function );
+
+					return( -1 );
+				}
+				read_count = libcfile_internal_file_read_buffer_at_offset_with_error_code(
+				              internal_file,
+				              internal_file->current_offset,
+				              internal_file->block_data,
+				              internal_file->block_size,
+				              error_code,
+				              error );
+
+				if( read_count != (ssize_t) internal_file->block_size )
+				{
+					libcerror_system_set_error(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_IO,
+					 LIBCERROR_IO_ERROR_READ_FAILED,
+					 *error_code,
+					 "%s: unable to read from file.",
+					 function );
+
+					return( -1 );
+				}
+				internal_file->block_data_offset = (size_t) read_count;
+				internal_file->block_data_size   = (size_t) read_count;
+
+				if( memory_copy(
+				     &( buffer[ buffer_offset ] ),
+				     internal_file->block_data,
+				     internal_file->block_size ) == NULL )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_MEMORY,
+					 LIBCERROR_MEMORY_ERROR_COPY_FAILED,
+					 "%s: unable to copy block data.",
+					 function );
+
+					return( -1 );
+				}
+				buffer_offset                 += internal_file->block_size;
+				internal_file->current_offset += internal_file->block_size;
+				read_size                     -= internal_file->block_size;
+			}
 		}
 		else
 		{
-			result = 1;
-		}
-		if( result == 0 )
-		{
-			libcerror_system_set_error(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_IO,
-			 LIBCERROR_IO_ERROR_READ_FAILED,
-			 *error_code,
-			 "%s: unable to read from file.",
-			 function );
+			if( ( internal_file->block_size == 0 )
+			 && ( read_count < 0 ) )
+			{
+				result = 0;
+			}
+			else if( ( internal_file->block_size != 0 )
+			      && ( read_count != (ssize_t) read_size ) )
+			{
+				result = 0;
+			}
+			else
+			{
+				result = 1;
+			}
+			if( result == 0 )
+			{
+				libcerror_system_set_error(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_IO,
+				 LIBCERROR_IO_ERROR_READ_FAILED,
+				 *error_code,
+				 "%s: unable to read from file.",
+				 function );
 
-			return( -1 );
+				return( -1 );
+			}
+			buffer_offset                 += (size_t) read_count;
+			internal_file->current_offset += read_count;
 		}
-		buffer_offset                 += (size_t) read_count;
-		internal_file->current_offset += read_count;
 	}
 	/* Read the non-aligned remainder
 	 */

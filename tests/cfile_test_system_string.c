@@ -70,6 +70,54 @@ int cfile_test_system_string_size_to_narrow_string(
 	 "error",
 	 error );
 
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_system_string_size_to_narrow_string(
+	          _SYSTEM_STRING( "test string" ),
+	          12,
+	          &narrow_string_size,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_EQUAL_SIZE(
+	 "narrow_string_size",
+	 narrow_string_size,
+	 (size_t) 12 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_set_codepage(
+	          0,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	/* Test error cases
 	 */
 	result = libcfile_system_string_size_to_narrow_string(
@@ -134,6 +182,10 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
 	return( 0 );
 }
 
@@ -153,6 +205,50 @@ int cfile_test_system_string_copy_to_narrow_string(
 	          12,
 	          narrow_string,
 	          32,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_system_string_copy_to_narrow_string(
+	          _SYSTEM_STRING( "test string" ),
+	          12,
+	          narrow_string,
+	          32,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_set_codepage(
+	          0,
 	          &error );
 
 	CFILE_TEST_ASSERT_EQUAL_INT(
@@ -302,6 +398,10 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
 	return( 0 );
 }
 
@@ -330,6 +430,54 @@ int cfile_test_system_string_size_from_narrow_string(
 	 "system_string_size",
 	 system_string_size,
 	 (size_t) 12 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_system_string_size_from_narrow_string(
+	          "test string",
+	          12,
+	          &system_string_size,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_EQUAL_SIZE(
+	 "system_string_size",
+	 system_string_size,
+	 (size_t) 12 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_set_codepage(
+	          0,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
 
 	CFILE_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -399,6 +547,10 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
 	return( 0 );
 }
 
@@ -418,6 +570,50 @@ int cfile_test_system_string_copy_from_narrow_string(
 	          32,
 	          "test string",
 	          12,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test with non-zero codepage
+	 */
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_system_string_copy_from_narrow_string(
+	          system_string,
+	          32,
+	          "test string",
+	          12,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_set_codepage(
+	          0,
 	          &error );
 
 	CFILE_TEST_ASSERT_EQUAL_INT(
@@ -567,6 +763,10 @@ on_error:
 		libcerror_error_free(
 		 &error );
 	}
+	libcfile_set_codepage(
+	 0,
+	 NULL );
+
 	return( 0 );
 }
 

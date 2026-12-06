@@ -41,23 +41,34 @@
 int cfile_test_libcfile_CloseHandle(
      void )
 {
-	HANDLE library_handle = NULL;
-	BOOL result           = FALSE;
+	HANDLE file_handle = INVALID_HANDLE_VALUE;
+	BOOL result        = FALSE;
 
 	/* Test regular cases
 	 */
-#if defined( TODO )
-	library_handle = LoadLibrary(
-	                  _SYSTEM_STRING( "kernel32.dll" ) );
+	file_handle = libcfile_CreateFileA(
+	               (LPCSTR) "NUL",
+	               GENERIC_READ,
+	               FILE_SHARE_READ | FILE_SHARE_WRITE,
+	               NULL,
+	               OPEN_EXISTING,
+	               FILE_ATTRIBUTE_NORMAL,
+	               NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "file_handle",
+	 (intptr_t) file_handle,
+	 (intptr_t) INVALID_HANDLE_VALUE );
 
 	result = libcfile_CloseHandle(
-	          library_handle );
+	          file_handle );
 
 	CFILE_TEST_ASSERT_EQUAL_INT(
 	 "result",
 	 result,
 	 TRUE );
-#endif
+
+	file_handle = INVALID_HANDLE_VALUE;
 
 	/* Test error cases
 	 */
@@ -72,6 +83,11 @@ int cfile_test_libcfile_CloseHandle(
 	return( 1 );
 
 on_error:
+	if( file_handle != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 file_handle );
+	}
 	return( 0 );
 }
 
@@ -82,6 +98,27 @@ int cfile_test_libcfile_CreateFileA(
      void )
 {
 	HANDLE result = INVALID_HANDLE_VALUE;
+
+	/* Test regular cases
+	 */
+	result = libcfile_CreateFileA(
+	          (LPCSTR) "NUL",
+	          GENERIC_READ,
+	          FILE_SHARE_READ | FILE_SHARE_WRITE,
+	          NULL,
+	          OPEN_EXISTING,
+	          FILE_ATTRIBUTE_NORMAL,
+	          NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "result",
+	 (intptr_t) result,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	libcfile_CloseHandle(
+	 result );
+
+	result = INVALID_HANDLE_VALUE;
 
 	/* Test error cases
 	 */
@@ -102,6 +139,11 @@ int cfile_test_libcfile_CreateFileA(
 	return( 1 );
 
 on_error:
+	if( result != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 result );
+	}
 	return( 0 );
 }
 
@@ -114,6 +156,27 @@ int cfile_test_libcfile_CreateFileW(
      void )
 {
 	HANDLE result = INVALID_HANDLE_VALUE;
+
+	/* Test regular cases
+	 */
+	result = libcfile_CreateFileW(
+	          (LPCWSTR) L"NUL",
+	          GENERIC_READ,
+	          FILE_SHARE_READ | FILE_SHARE_WRITE,
+	          NULL,
+	          OPEN_EXISTING,
+	          FILE_ATTRIBUTE_NORMAL,
+	          NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "result",
+	 (intptr_t) result,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	libcfile_CloseHandle(
+	 result );
+
+	result = INVALID_HANDLE_VALUE;
 
 	/* Test error cases
 	 */
@@ -134,6 +197,11 @@ int cfile_test_libcfile_CreateFileW(
 	return( 1 );
 
 on_error:
+	if( result != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 result );
+	}
 	return( 0 );
 }
 
@@ -199,8 +267,42 @@ int cfile_test_libcfile_ReadFile(
 {
 	uint8_t buffer[ 32 ];
 
-	DWORD read_count = 0;
-	BOOL result      = FALSE;
+	HANDLE file_handle = INVALID_HANDLE_VALUE;
+	DWORD read_count   = 0;
+	BOOL result        = FALSE;
+
+	/* Test regular cases
+	 */
+	file_handle = libcfile_CreateFileA(
+	               (LPCSTR) "NUL",
+	               GENERIC_READ,
+	               FILE_SHARE_READ | FILE_SHARE_WRITE,
+	               NULL,
+	               OPEN_EXISTING,
+	               FILE_ATTRIBUTE_NORMAL,
+	               NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "file_handle",
+	 (intptr_t) file_handle,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	result = libcfile_ReadFile(
+	          file_handle,
+	          (VOID *) buffer,
+	          32,
+	          &read_count,
+	          NULL );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 TRUE );
+
+	libcfile_CloseHandle(
+	 file_handle );
+
+	file_handle = INVALID_HANDLE_VALUE;
 
 	/* Test error cases
 	 */
@@ -243,6 +345,11 @@ int cfile_test_libcfile_ReadFile(
 	return( 1 );
 
 on_error:
+	if( file_handle != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 file_handle );
+	}
 	return( 0 );
 }
 
@@ -252,10 +359,44 @@ on_error:
 int cfile_test_libcfile_WriteFile(
      void )
 {
-	uint8_t buffer[ 32 ];
+	uint8_t buffer[ 32 ] = { 0 };
 
-	DWORD write_count = 0;
-	BOOL result       = FALSE;
+	HANDLE file_handle   = INVALID_HANDLE_VALUE;
+	DWORD write_count    = 0;
+	BOOL result          = FALSE;
+
+	/* Test regular cases
+	 */
+	file_handle = libcfile_CreateFileA(
+	               (LPCSTR) "NUL",
+	               GENERIC_WRITE,
+	               FILE_SHARE_READ | FILE_SHARE_WRITE,
+	               NULL,
+	               OPEN_EXISTING,
+	               FILE_ATTRIBUTE_NORMAL,
+	               NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "file_handle",
+	 (intptr_t) file_handle,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	result = libcfile_WriteFile(
+	          file_handle,
+	          (VOID *) buffer,
+	          32,
+	          &write_count,
+	          NULL );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 TRUE );
+
+	libcfile_CloseHandle(
+	 file_handle );
+
+	file_handle = INVALID_HANDLE_VALUE;
 
 	/* Test error cases
 	 */
@@ -298,6 +439,11 @@ int cfile_test_libcfile_WriteFile(
 	return( 1 );
 
 on_error:
+	if( file_handle != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 file_handle );
+	}
 	return( 0 );
 }
 
@@ -307,7 +453,40 @@ on_error:
 int cfile_test_libcfile_SetEndOfFile(
      void )
 {
-	BOOL result = FALSE;
+	HANDLE file_handle = INVALID_HANDLE_VALUE;
+	BOOL result        = FALSE;
+
+	/* Test regular cases
+	 */
+	file_handle = libcfile_CreateFileA(
+	               (LPCSTR) "cfile_test_winapi.tmp",
+	               GENERIC_WRITE,
+	               FILE_SHARE_READ,
+	               NULL,
+	               CREATE_ALWAYS,
+	               FILE_ATTRIBUTE_NORMAL,
+	               NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "file_handle",
+	 (intptr_t) file_handle,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	result = libcfile_SetEndOfFile(
+	          file_handle );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 TRUE );
+
+	libcfile_CloseHandle(
+	 file_handle );
+
+	file_handle = INVALID_HANDLE_VALUE;
+
+	libcfile_DeleteFileA(
+	 (LPCSTR) "cfile_test_winapi.tmp" );
 
 	/* Test error cases
 	 */
@@ -322,6 +501,14 @@ int cfile_test_libcfile_SetEndOfFile(
 	return( 1 );
 
 on_error:
+	if( file_handle != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 file_handle );
+	}
+	libcfile_DeleteFileA(
+	 (LPCSTR) "cfile_test_winapi.tmp" );
+
 	return( 0 );
 }
 
@@ -334,10 +521,9 @@ int cfile_test_libcfile_SetFilePointerEx(
 	LARGE_INTEGER distance_to_move_large_integer;
 	LARGE_INTEGER new_file_pointer_large_integer;
 
-	BOOL result = FALSE;
+	HANDLE file_handle = INVALID_HANDLE_VALUE;
+	BOOL result        = FALSE;
 
-	/* Test error cases
-	 */
 #if defined( __BORLANDC__ ) && __BORLANDC__ <= 0x0520
 	distance_to_move_large_integer.QuadPart = 0;
 #else
@@ -345,6 +531,43 @@ int cfile_test_libcfile_SetFilePointerEx(
 	distance_to_move_large_integer.HighPart = 0;
 #endif
 
+	/* Test regular cases
+	 */
+	file_handle = libcfile_CreateFileA(
+	               (LPCSTR) "cfile_test_winapi.tmp",
+	               GENERIC_READ | GENERIC_WRITE,
+	               FILE_SHARE_READ,
+	               NULL,
+	               CREATE_ALWAYS,
+	               FILE_ATTRIBUTE_NORMAL,
+	               NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "file_handle",
+	 (intptr_t) file_handle,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	result = libcfile_SetFilePointerEx(
+	          file_handle,
+	          distance_to_move_large_integer,
+	          &new_file_pointer_large_integer,
+	          FILE_BEGIN );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 TRUE );
+
+	libcfile_CloseHandle(
+	 file_handle );
+
+	file_handle = INVALID_HANDLE_VALUE;
+
+	libcfile_DeleteFileA(
+	 (LPCSTR) "cfile_test_winapi.tmp" );
+
+	/* Test error cases
+	 */
 	result = libcfile_SetFilePointerEx(
 	          NULL,
 	          distance_to_move_large_integer,
@@ -370,6 +593,14 @@ int cfile_test_libcfile_SetFilePointerEx(
 	return( 1 );
 
 on_error:
+	if( file_handle != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 file_handle );
+	}
+	libcfile_DeleteFileA(
+	 (LPCSTR) "cfile_test_winapi.tmp" );
+
 	return( 0 );
 }
 
@@ -381,7 +612,41 @@ int cfile_test_libcfile_GetFileSizeEx(
 {
 	LARGE_INTEGER file_size_large_integer;
 
-	BOOL result = FALSE;
+	HANDLE file_handle = INVALID_HANDLE_VALUE;
+	BOOL result        = FALSE;
+
+	/* Test regular cases
+	 */
+	file_handle = libcfile_CreateFileA(
+	               (LPCSTR) "cfile_test_winapi.tmp",
+	               GENERIC_READ | GENERIC_WRITE,
+	               FILE_SHARE_READ,
+	               NULL,
+	               CREATE_ALWAYS,
+	               FILE_ATTRIBUTE_NORMAL,
+	               NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "file_handle",
+	 (intptr_t) file_handle,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	result = libcfile_GetFileSizeEx(
+	          file_handle,
+	          &file_size_large_integer );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 TRUE );
+
+	libcfile_CloseHandle(
+	 file_handle );
+
+	file_handle = INVALID_HANDLE_VALUE;
+
+	libcfile_DeleteFileA(
+	 (LPCSTR) "cfile_test_winapi.tmp" );
 
 	/* Test error cases
 	 */
@@ -406,6 +671,14 @@ int cfile_test_libcfile_GetFileSizeEx(
 	return( 1 );
 
 on_error:
+	if( file_handle != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 file_handle );
+	}
+	libcfile_DeleteFileA(
+	 (LPCSTR) "cfile_test_winapi.tmp" );
+
 	return( 0 );
 }
 
@@ -415,7 +688,37 @@ on_error:
 int cfile_test_libcfile_GetFileType(
      void )
 {
-	DWORD result = FILE_TYPE_UNKNOWN;
+	HANDLE file_handle = INVALID_HANDLE_VALUE;
+	DWORD result       = FILE_TYPE_UNKNOWN;
+
+	/* Test regular cases
+	 */
+	file_handle = libcfile_CreateFileA(
+	               (LPCSTR) "NUL",
+	               GENERIC_READ,
+	               FILE_SHARE_READ | FILE_SHARE_WRITE,
+	               NULL,
+	               OPEN_EXISTING,
+	               FILE_ATTRIBUTE_NORMAL,
+	               NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "file_handle",
+	 (intptr_t) file_handle,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	result = libcfile_GetFileType(
+	          file_handle );
+
+	CFILE_TEST_ASSERT_EQUAL_UINT32(
+	 "result",
+	 (uint32_t) result,
+	 (uint32_t) FILE_TYPE_CHAR );
+
+	libcfile_CloseHandle(
+	 file_handle );
+
+	file_handle = INVALID_HANDLE_VALUE;
 
 	/* Test error cases
 	 */
@@ -430,6 +733,11 @@ int cfile_test_libcfile_GetFileType(
 	return( 1 );
 
 on_error:
+	if( file_handle != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 file_handle );
+	}
 	return( 0 );
 }
 
@@ -440,6 +748,16 @@ int cfile_test_libcfile_GetFileAttributesA(
      void )
 {
 	DWORD result = 0;
+
+	/* Test regular cases
+	 */
+	result = libcfile_GetFileAttributesA(
+	          (LPCSTR) "." );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INT32(
+	 "result",
+	 (int32_t) result,
+	 (int32_t) INVALID_FILE_ATTRIBUTES );
 
 	/* Test error cases
 	 */
@@ -467,6 +785,16 @@ int cfile_test_libcfile_GetFileAttributesW(
 {
 	DWORD result = 0;
 
+	/* Test regular cases
+	 */
+	result = libcfile_GetFileAttributesW(
+	          (LPCWSTR) L"." );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INT32(
+	 "result",
+	 (int32_t) result,
+	 (int32_t) INVALID_FILE_ATTRIBUTES );
+
 	/* Test error cases
 	 */
 	result = libcfile_GetFileAttributesW(
@@ -491,7 +819,37 @@ on_error:
 int cfile_test_libcfile_DeleteFileA(
      void )
 {
-	BOOL result = FALSE;
+	HANDLE file_handle = INVALID_HANDLE_VALUE;
+	BOOL result        = FALSE;
+
+	/* Test regular cases
+	 */
+	file_handle = libcfile_CreateFileA(
+	               (LPCSTR) "cfile_test_winapi.tmp",
+	               GENERIC_WRITE,
+	               FILE_SHARE_READ,
+	               NULL,
+	               CREATE_ALWAYS,
+	               FILE_ATTRIBUTE_NORMAL,
+	               NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "file_handle",
+	 (intptr_t) file_handle,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	libcfile_CloseHandle(
+	 file_handle );
+
+	file_handle = INVALID_HANDLE_VALUE;
+
+	result = libcfile_DeleteFileA(
+	          (LPCSTR) "cfile_test_winapi.tmp" );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 TRUE );
 
 	/* Test error cases
 	 */
@@ -506,6 +864,14 @@ int cfile_test_libcfile_DeleteFileA(
 	return( 1 );
 
 on_error:
+	if( file_handle != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 file_handle );
+	}
+	libcfile_DeleteFileA(
+	 (LPCSTR) "cfile_test_winapi.tmp" );
+
 	return( 0 );
 }
 
@@ -517,7 +883,37 @@ on_error:
 int cfile_test_libcfile_DeleteFileW(
      void )
 {
-	BOOL result = FALSE;
+	HANDLE file_handle = INVALID_HANDLE_VALUE;
+	BOOL result        = FALSE;
+
+	/* Test regular cases
+	 */
+	file_handle = libcfile_CreateFileW(
+	               (LPCWSTR) L"cfile_test_winapi.tmp",
+	               GENERIC_WRITE,
+	               FILE_SHARE_READ,
+	               NULL,
+	               CREATE_ALWAYS,
+	               FILE_ATTRIBUTE_NORMAL,
+	               NULL );
+
+	CFILE_TEST_ASSERT_NOT_EQUAL_INTPTR(
+	 "file_handle",
+	 (intptr_t) file_handle,
+	 (intptr_t) INVALID_HANDLE_VALUE );
+
+	libcfile_CloseHandle(
+	 file_handle );
+
+	file_handle = INVALID_HANDLE_VALUE;
+
+	result = libcfile_DeleteFileW(
+	          (LPCWSTR) L"cfile_test_winapi.tmp" );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 TRUE );
 
 	/* Test error cases
 	 */
@@ -532,6 +928,14 @@ int cfile_test_libcfile_DeleteFileW(
 	return( 1 );
 
 on_error:
+	if( file_handle != INVALID_HANDLE_VALUE )
+	{
+		libcfile_CloseHandle(
+		 file_handle );
+	}
+	libcfile_DeleteFileW(
+	 (LPCWSTR) L"cfile_test_winapi.tmp" );
+
 	return( 0 );
 }
 

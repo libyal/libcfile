@@ -240,6 +240,61 @@ int cfile_test_file_exists(
 	 "error",
 	 error );
 
+#if defined( WINAPI )
+	result = libcfile_file_exists(
+	          "bogus_directory\\bogus",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_exists(
+	          "\\\\.\\NUL",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_exists(
+	          "\\\\.\\cfile_test_nonexistent_device",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_exists(
+	          "\\\\.\\C:\\bogus_cfile_test",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* defined( WINAPI ) */
+
 #if !defined( WINAPI ) && !defined( __MINGW32__ )
 	/* Test a file in a directory without access permission
 	 * On POSIX stat() fails with EACCES in this case
@@ -373,7 +428,26 @@ int cfile_test_file_exists(
 	libcerror_error_free(
 	 &error );
 
-#if !defined( WINAPI ) && !defined( __MINGW32__ )
+#if defined( WINAPI )
+	/* Test a file with an invalid filename
+	 */
+	result = libcfile_file_exists(
+	          "bogus*file",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#elif !defined( __MINGW32__ )
 	/* Test a file with an invalid path such as within a non-directory
 	 */
 	result = libcfile_file_exists(
@@ -392,7 +466,7 @@ int cfile_test_file_exists(
 	libcerror_error_free(
 	 &error );
 
-#endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) */
+#endif /* defined( WINAPI ) */
 
 #if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
 
@@ -549,6 +623,61 @@ int cfile_test_file_exists_wide(
 	CFILE_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+#if defined( WINAPI )
+	result = libcfile_file_exists_wide(
+	          L"bogus_directory\\bogus",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_exists_wide(
+	          L"\\\\.\\NUL",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_exists_wide(
+	          L"\\\\.\\cfile_test_nonexistent_device",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_exists_wide(
+	          L"\\\\.\\C:\\bogus_cfile_test",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* defined( WINAPI ) */
 
 #if !defined( WINAPI ) && !defined( __MINGW32__ )
 	/* Test a file in a directory without access permission
@@ -708,9 +837,70 @@ int cfile_test_file_exists_wide(
 	libcerror_error_free(
 	 &error );
 
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_exists_wide(
+	          invalid_filename,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libcfile_set_codepage(
+	          0,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 #endif /* !defined( WINAPI ) */
 
-#if !defined( WINAPI ) && !defined( __MINGW32__ )
+#if defined( WINAPI )
+	/* Test a file with an invalid filename
+	 */
+	result = libcfile_file_exists_wide(
+	          L"bogus*file",
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#elif !defined( __MINGW32__ )
 	/* Test a file with an invalid path such as within a non-directory
 	 */
 	result = libcfile_file_exists_wide(
@@ -729,7 +919,7 @@ int cfile_test_file_exists_wide(
 	libcerror_error_free(
 	 &error );
 
-#endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) */
+#endif /* defined( WINAPI ) */
 
 #if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
 
@@ -1344,6 +1534,49 @@ int cfile_test_file_remove_wide_with_error_code(
 
 	libcerror_error_free(
 	 &error );
+
+	result = libcfile_set_codepage(
+	          LIBCFILE_CODEPAGE_WINDOWS_1252,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcfile_file_remove_wide_with_error_code(
+	          invalid_filename,
+	          &error_code,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CFILE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libcfile_set_codepage(
+	          0,
+	          &error );
+
+	CFILE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CFILE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
 
 #endif /* !defined( WINAPI ) */
 

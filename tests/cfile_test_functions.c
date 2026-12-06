@@ -26,6 +26,14 @@
 #include <types.h>
 #include <wide_string.h>
 
+#if defined( HAVE_ERRNO_H )
+#include <errno.h>
+#endif
+
+#if defined( HAVE_FCNTL_H )
+#include <fcntl.h>
+#endif
+
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
 #include <stdlib.h>
 #endif
@@ -450,8 +458,27 @@ int cfile_test_get_temporary_filename(
 {
 	static char *function = "cfile_test_get_temporary_filename";
 
-#if defined( HAVE_MKSTEMP ) && defined( HAVE_CLOSE )
+#if defined( WINAPI )
+	static const char hex_characters[ 16 ] = "0123456789abcdef";
+	static uint32_t counter                = 0;
+	HANDLE file_handle                     = INVALID_HANDLE_VALUE;
+	DWORD error_code                       = 0;
+	size_t filename_length                 = 0;
+	uint32_t unique_value                  = 0;
+	int attempt_index                      = 0;
+	int character_index                    = 0;
+
+#elif defined( HAVE_MKSTEMP ) && defined( HAVE_CLOSE )
 	int file_descriptor   = -1;
+
+#elif defined( HAVE_OPEN ) && defined( HAVE_CLOSE )
+	static const char hex_characters[ 16 ] = "0123456789abcdef";
+	static uint32_t counter                = 0;
+	size_t filename_length                 = 0;
+	uint32_t unique_value                  = 0;
+	int attempt_index                      = 0;
+	int character_index                    = 0;
+	int file_descriptor                    = -1;
 #endif
 
 	if( temporary_filename == NULL )
@@ -476,7 +503,84 @@ int cfile_test_get_temporary_filename(
 
 		return( -1 );
 	}
-#if defined( HAVE_MKSTEMP ) && defined( HAVE_CLOSE )
+#if defined( WINAPI )
+	filename_length = narrow_string_length(
+	                   temporary_filename );
+
+	if( ( filename_length < 6 )
+	 || ( filename_length >= temporary_filename_size ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS,
+		 "%s: invalid temporary filename length value out of bounds.",
+		 function );
+
+		return( -1 );
+	}
+	for( attempt_index = 0;
+	     attempt_index < 1000;
+	     attempt_index++ )
+	{
+		unique_value = ( (uint32_t) GetCurrentProcessId() << 12 ) ^ ( counter++ );
+
+		for( character_index = 0;
+		     character_index < 6;
+		     character_index++ )
+		{
+			temporary_filename[ filename_length - 6 + character_index ] = hex_characters[ unique_value & 0x0f ];
+			unique_value >>= 4;
+		}
+		file_handle = CreateFileA(
+		               (LPCSTR) temporary_filename,
+		               GENERIC_READ | GENERIC_WRITE,
+		               0,
+		               NULL,
+		               CREATE_NEW,
+		               FILE_ATTRIBUTE_NORMAL,
+		               NULL );
+
+		if( file_handle != INVALID_HANDLE_VALUE )
+		{
+			if( CloseHandle(
+			     file_handle ) == 0 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_IO,
+				 LIBCERROR_IO_ERROR_CLOSE_FAILED,
+				 "%s: unable to close temporary file.",
+				 function );
+
+				return( -1 );
+			}
+			return( 1 );
+		}
+		error_code = GetLastError();
+
+		if( error_code != ERROR_FILE_EXISTS )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_IO,
+			 LIBCERROR_IO_ERROR_OPEN_FAILED,
+			 "%s: unable to open temporary file.",
+			 function );
+
+			return( -1 );
+		}
+	}
+	libcerror_error_set(
+	 error,
+	 LIBCERROR_ERROR_DOMAIN_IO,
+	 LIBCERROR_IO_ERROR_OPEN_FAILED,
+	 "%s: unable to create unique temporary file.",
+	 function );
+
+	return( -1 );
+
+#elif defined( HAVE_MKSTEMP ) && defined( HAVE_CLOSE )
 	file_descriptor = mkstemp(
 	                   temporary_filename );
 
@@ -504,10 +608,82 @@ int cfile_test_get_temporary_filename(
 		return( -1 );
 	}
 	return( 1 );
+
+#elif defined( HAVE_OPEN ) && defined( HAVE_CLOSE )
+	filename_length = narrow_string_length(
+	                   temporary_filename );
+
+	if( ( filename_length < 6 )
+	 || ( filename_length >= temporary_filename_size ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS,
+		 "%s: invalid temporary filename length value out of bounds.",
+		 function );
+
+		return( -1 );
+	}
+	for( attempt_index = 0;
+	     attempt_index < 1000;
+	     attempt_index++ )
+	{
+		unique_value = ( (uint32_t) (uintptr_t) temporary_filename << 8 ) ^ ( counter++ );
+
+		for( character_index = 0;
+		     character_index < 6;
+		     character_index++ )
+		{
+			temporary_filename[ filename_length - 6 + character_index ] = hex_characters[ unique_value & 0x0f ];
+			unique_value >>= 4;
+		}
+		file_descriptor = open(
+		                   temporary_filename,
+		                   O_RDWR | O_CREAT | O_EXCL,
+		                   0600 );
+
+		if( file_descriptor != -1 )
+		{
+			if( close(
+			     file_descriptor ) != 0 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_IO,
+				 LIBCERROR_IO_ERROR_CLOSE_FAILED,
+				 "%s: unable to close temporary file.",
+				 function );
+
+				return( -1 );
+			}
+			return( 1 );
+		}
+		if( errno != EEXIST )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_IO,
+			 LIBCERROR_IO_ERROR_OPEN_FAILED,
+			 "%s: unable to open temporary file.",
+			 function );
+
+			return( -1 );
+		}
+	}
+	libcerror_error_set(
+	 error,
+	 LIBCERROR_ERROR_DOMAIN_IO,
+	 LIBCERROR_IO_ERROR_OPEN_FAILED,
+	 "%s: unable to create unique temporary file.",
+	 function );
+
+	return( -1 );
+
 #else
 	return( 0 );
 
-#endif /* defined( HAVE_MKSTEMP ) && defined( HAVE_CLOSE ) */
+#endif /* defined( WINAPI ) */
 }
 
 #if defined( HAVE_WIDE_CHARACTER_TYPE )
@@ -525,10 +701,19 @@ int cfile_test_get_temporary_filename_wide(
 {
 	static char *function     = "cfile_test_get_temporary_filename_wide";
 
-#if defined( HAVE_MKSTEMP ) && defined( HAVE_CLOSE )
+#if defined( WINAPI )
+	static const wchar_t hex_characters[ 16 ] = L"0123456789abcdef";
+	static uint32_t counter                   = 0;
+	HANDLE file_handle                        = INVALID_HANDLE_VALUE;
+	DWORD error_code                          = 0;
+	size_t filename_length                    = 0;
+	uint32_t unique_value                     = 0;
+	int attempt_index                         = 0;
+	int character_index                       = 0;
+
+#elif ( defined( HAVE_MKSTEMP ) || defined( HAVE_OPEN ) ) && defined( HAVE_CLOSE )
 	char *narrow_string       = NULL;
 	size_t narrow_string_size = 0;
-	int file_descriptor       = -1;
 	int result                = 0;
 #endif
 
@@ -554,7 +739,84 @@ int cfile_test_get_temporary_filename_wide(
 
 		return( -1 );
 	}
-#if defined( HAVE_MKSTEMP ) && defined( HAVE_CLOSE )
+#if defined( WINAPI )
+	filename_length = wide_string_length(
+	                   temporary_filename );
+
+	if( ( filename_length < 6 )
+	 || ( filename_length >= temporary_filename_size ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS,
+		 "%s: invalid temporary filename length value out of bounds.",
+		 function );
+
+		return( -1 );
+	}
+	for( attempt_index = 0;
+	     attempt_index < 1000;
+	     attempt_index++ )
+	{
+		unique_value = ( (uint32_t) GetCurrentProcessId() << 12 ) ^ ( counter++ );
+
+		for( character_index = 0;
+		     character_index < 6;
+		     character_index++ )
+		{
+			temporary_filename[ filename_length - 6 + character_index ] = hex_characters[ unique_value & 0x0f ];
+			unique_value >>= 4;
+		}
+		file_handle = CreateFileW(
+		               (LPCWSTR) temporary_filename,
+		               GENERIC_READ | GENERIC_WRITE,
+		               0,
+		               NULL,
+		               CREATE_NEW,
+		               FILE_ATTRIBUTE_NORMAL,
+		               NULL );
+
+		if( file_handle != INVALID_HANDLE_VALUE )
+		{
+			if( CloseHandle(
+			     file_handle ) == 0 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_IO,
+				 LIBCERROR_IO_ERROR_CLOSE_FAILED,
+				 "%s: unable to close temporary file.",
+				 function );
+
+				return( -1 );
+			}
+			return( 1 );
+		}
+		error_code = GetLastError();
+
+		if( error_code != ERROR_FILE_EXISTS )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_IO,
+			 LIBCERROR_IO_ERROR_OPEN_FAILED,
+			 "%s: unable to open temporary file.",
+			 function );
+
+			return( -1 );
+		}
+	}
+	libcerror_error_set(
+	 error,
+	 LIBCERROR_ERROR_DOMAIN_IO,
+	 LIBCERROR_IO_ERROR_OPEN_FAILED,
+	 "%s: unable to create unique temporary file.",
+	 function );
+
+	return( -1 );
+
+#elif ( defined( HAVE_MKSTEMP ) || defined( HAVE_OPEN ) ) && defined( HAVE_CLOSE )
 	if( libclocale_codepage == 0 )
 	{
 #if SIZEOF_WCHAR_T == 4
@@ -663,28 +925,18 @@ int cfile_test_get_temporary_filename_wide(
 
 		goto on_error;
 	}
-	file_descriptor = mkstemp(
-	                   narrow_string );
+	result = cfile_test_get_temporary_filename(
+	          narrow_string,
+	          narrow_string_size,
+	          error );
 
-	if( file_descriptor == -1 )
+	if( result != 1 )
 	{
 		libcerror_error_set(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_IO,
 		 LIBCERROR_IO_ERROR_OPEN_FAILED,
-		 "%s: unable to open temporary file.",
-		 function );
-
-		goto on_error;
-	}
-	if( close(
-	     file_descriptor ) != 0 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_IO,
-		 LIBCERROR_IO_ERROR_CLOSE_FAILED,
-		 "%s: unable to close temporary file.",
+		 "%s: unable to retrieve temporary filename.",
 		 function );
 
 		goto on_error;
@@ -755,7 +1007,7 @@ on_error:
 #else
 	return( 0 );
 
-#endif /* defined( HAVE_MKSTEMP ) && defined( HAVE_CLOSE ) */
+#endif /* defined( WINAPI ) */
 }
 
 #endif /* defined( HAVE_WIDE_CHARACTER_TYPE ) */
