@@ -833,8 +833,6 @@ int cfile_test_file_free(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-
-		with_temporary_file = 0;
 	}
 	else
 	{
@@ -1973,8 +1971,6 @@ int cfile_test_file_seek_offset(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-
-		with_temporary_file = 0;
 	}
 	return( 1 );
 
@@ -4510,8 +4506,6 @@ int cfile_test_file_close(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-
-		with_temporary_file = 0;
 	}
 	else
 	{
@@ -7276,8 +7270,6 @@ int cfile_test_internal_file_get_size(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-
-		with_temporary_file = 0;
 	}
 	return( 1 );
 
@@ -7830,8 +7822,6 @@ int cfile_test_file_is_device(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-
-		with_temporary_file = 0;
 	}
 	return( 1 );
 
