@@ -33,7 +33,7 @@ m4_define([RUN_TEST_FILE_WITH_DEVICE],
             ;;
 
           *)
-            ath_fn_run_test_binary test_binary test_input
+            ath_fn_run_test_binary test_binary test_file
             ;;
         esac
         ])

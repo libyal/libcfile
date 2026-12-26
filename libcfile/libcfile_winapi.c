@@ -628,7 +628,7 @@ DWORD libcfile_GetFileType(
 #if defined( WINAPI ) && ( WINVER <= 0x0500 )
 
 /* Cross Windows safe version of GetFileAttributesA
- * Returns the file attributs if successful or INVALID_FILE_ATTRIBUTES on error
+ * Returns the file attributes if successful or INVALID_FILE_ATTRIBUTES on error
  */
 DWORD libcfile_GetFileAttributesA(
        LPCSTR filename )
@@ -675,7 +675,7 @@ DWORD libcfile_GetFileAttributesA(
 #if defined( WINAPI ) && ( WINVER <= 0x0500 )
 
 /* Cross Windows safe version of GetFileAttributesW
- * Returns the file attributs if successful or INVALID_FILE_ATTRIBUTES on error
+ * Returns the file attributes if successful or INVALID_FILE_ATTRIBUTES on error
  */
 DWORD libcfile_GetFileAttributesW(
        LPCWSTR filename )

@@ -1595,7 +1595,7 @@ ssize_t libcfile_internal_file_read_buffer_at_offset_with_error_code(
 	/* For Windows devices we need to use asynchronous IO here
 	 * otherwise the ReadFile function can return ERROR_INVALID_PARAMETER
 	 * if the device is read concurrently and the the block is too large
-	 * to fill. Using smaller block sizes decreases the likelyhood but
+	 * to fill. Using smaller block sizes decreases the likelihood but
 	 * also impacts the performance.
 	 */
 	if( internal_file->use_asynchronous_io != 0 )

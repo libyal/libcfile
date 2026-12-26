@@ -468,7 +468,7 @@ int cfile_test_file_exists(
 
 #endif /* defined( WINAPI ) */
 
-#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) && defined( OPTIMIZATION_DISABLED )
 
 	/* Test libcfile_file_exists with memset failing
 	 */
@@ -496,7 +496,7 @@ int cfile_test_file_exists(
 		libcerror_error_free(
 		 &error );
 	}
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) */
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) && defined( OPTIMIZATION_DISABLED ) */
 
 	return( 1 );
 
@@ -949,6 +949,8 @@ int cfile_test_file_exists_wide(
 		libcerror_error_free(
 		 &error );
 	}
+#if defined( OPTIMIZATION_DISABLED )
+
 	/* Test libcfile_file_exists_wide with memset failing
 	 */
 	cfile_test_memset_attempts_before_fail = 0;
@@ -975,6 +977,7 @@ int cfile_test_file_exists_wide(
 		libcerror_error_free(
 		 &error );
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) */
 
 	return( 1 );

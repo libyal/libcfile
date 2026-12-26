@@ -367,7 +367,7 @@ int libcfile_file_exists(
 
 #if defined( WINAPI )
 
-/* Determines if a file exists using get file attibutes
+/* Determines if a file exists using get file attributes
  * This function uses the WINAPI function for Windows XP (0x0501) or later,
  * or tries to dynamically call the function for Windows 2000 (0x0500) or earlier
  * Returns 1 if the file exists, 0 if not or -1 on error

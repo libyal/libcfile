@@ -379,9 +379,12 @@ int cfile_test_file_initialize(
 
 #if defined( HAVE_CFILE_TEST_MEMORY )
 	int number_of_malloc_fail_tests = 1;
-	int number_of_memset_fail_tests = 1;
 	int test_number                 = 0;
+
+#if defined( OPTIMIZATION_DISABLED )
+	int number_of_memset_fail_tests = 1;
 #endif
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
 
 	/* Test regular cases
 	 */
@@ -500,6 +503,8 @@ int cfile_test_file_initialize(
 			 &error );
 		}
 	}
+#if defined( OPTIMIZATION_DISABLED )
+
 	for( test_number = 0;
 	     test_number < number_of_memset_fail_tests;
 	     test_number++ )
@@ -542,6 +547,7 @@ int cfile_test_file_initialize(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
 
 	return( 1 );
@@ -3168,7 +3174,7 @@ int cfile_test_file_open_with_error_code(
 	libcerror_error_free(
 	 &error );
 
-#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI )
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) && defined( OPTIMIZATION_DISABLED )
 
 	/* Test libcfile_file_open_with_error_code with memset failing in get_size
 	 */
@@ -3212,7 +3218,7 @@ int cfile_test_file_open_with_error_code(
 	 "error",
 	 error );
 
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) */
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) && defined( OPTIMIZATION_DISABLED ) */
 
 	/* Clean up
 	 */
@@ -4015,6 +4021,8 @@ int cfile_test_file_open_wide_with_error_code(
 		libcerror_error_free(
 		 &error );
 	}
+#if defined( OPTIMIZATION_DISABLED )
+
 	/* Test libcfile_file_open_wide_with_error_code with memset failing in get_size
 	 */
 	cfile_test_memset_attempts_before_fail = 0;
@@ -4057,6 +4065,7 @@ int cfile_test_file_open_wide_with_error_code(
 	 "error",
 	 error );
 
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( WINAPI ) */
 
 	/* Clean up
@@ -4431,7 +4440,7 @@ int cfile_test_file_close(
 		 "error",
 		 error );
 
-#if defined( HAVE_CFILE_TEST_MEMORY )
+#if defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
 		cfile_test_memset_attempts_before_fail = 0;
 
 		result = libcfile_file_close(
@@ -4475,7 +4484,7 @@ int cfile_test_file_close(
 		CFILE_TEST_ASSERT_IS_NULL(
 		 "error",
 		 error );
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 		result = libcfile_file_free(
 		          &file,
@@ -5951,13 +5960,14 @@ int cfile_test_file_read_buffer_with_error_code(
 		 "error",
 		 error );
 
-#if defined( HAVE_CFILE_TEST_MEMORY )
-		/* Test a block data copy where the memcpy fails
-		 */
+#if defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
 		( (libcfile_internal_file_t *) file )->block_data_offset = 100;
 
 		( (libcfile_internal_file_t *) file )->current_offset = 0;
 
+#if defined( HAVE_NO_BUILTIN_MEMCPY )
+		/* Test a block data copy where the memcpy fails
+		 */
 		cfile_test_memcpy_attempts_before_fail = 0;
 
 		read_count = libcfile_file_read_buffer_with_error_code(
@@ -5985,6 +5995,8 @@ int cfile_test_file_read_buffer_with_error_code(
 			libcerror_error_free(
 			 &error );
 		}
+#endif /* defined( HAVE_NO_BUILTIN_MEMCPY ) */
+
 		/* Test a remainder read where the memset fails
 		 */
 		cfile_test_memset_attempts_before_fail = 0;
@@ -6020,6 +6032,7 @@ int cfile_test_file_read_buffer_with_error_code(
 			libcerror_error_free(
 			 &error );
 		}
+#if defined( HAVE_NO_BUILTIN_MEMCPY )
 		/* Test a remainder read where the memcpy fails
 		 */
 		offset = libcfile_file_seek_offset(
@@ -6064,7 +6077,8 @@ int cfile_test_file_read_buffer_with_error_code(
 			libcerror_error_free(
 			 &error );
 		}
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
+#endif /* defined( HAVE_NO_BUILTIN_MEMCPY ) */
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 		/* Test a pre-aligned read at the end of the file
 		 * where the read of the block data fails
@@ -6105,7 +6119,7 @@ int cfile_test_file_read_buffer_with_error_code(
 		libcerror_error_free(
 		 &error );
 
-#if defined( HAVE_CFILE_TEST_MEMORY )
+#if defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
 		/* Test a pre-aligned read where the memset fails
 		 */
 		cfile_test_memset_attempts_before_fail = 0;
@@ -6141,7 +6155,7 @@ int cfile_test_file_read_buffer_with_error_code(
 			libcerror_error_free(
 			 &error );
 		}
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 		/* Test an invalid file missing block data
 		 */
@@ -7126,7 +7140,7 @@ int cfile_test_internal_file_get_size(
 	 "error",
 	 error );
 
-#if defined( HAVE_CFILE_TEST_MEMORY )
+#if defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
 	/* Test with memset failing
 	 */
 	cfile_test_memset_attempts_before_fail = 0;
@@ -7154,7 +7168,7 @@ int cfile_test_internal_file_get_size(
 		libcerror_error_free(
 		 &error );
 	}
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 	/* Test get size with a closed file handle or descriptor
 	 */
@@ -7680,7 +7694,7 @@ int cfile_test_file_is_device(
 	 "error",
 	 error );
 
-#if defined( HAVE_CFILE_TEST_MEMORY )
+#if defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
 	/* Test with memset failing
 	 */
 	cfile_test_memset_attempts_before_fail = 0;
@@ -7707,7 +7721,7 @@ int cfile_test_file_is_device(
 		libcerror_error_free(
 		 &error );
 	}
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 	/* Test is device with a closed file handle or descriptor
 	 */
@@ -9344,6 +9358,8 @@ int cfile_test_internal_file_set_block_size(
 		libcerror_error_free(
 		 &error );
 	}
+#if defined( OPTIMIZATION_DISABLED )
+
 	/* Test libcfile_file_initialize with memset failing
 	 */
 	cfile_test_memset_attempts_before_fail = 0;
@@ -9371,6 +9387,7 @@ int cfile_test_internal_file_set_block_size(
 		libcerror_error_free(
 		 &error );
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_CFILE_TEST_MEMORY ) */
 
 	/* Clean up

@@ -357,7 +357,7 @@ int cfile_test_system_string_copy_to_narrow_string(
 	libcerror_error_free(
 	 &error );
 
-#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER )
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) && defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY )
 
 	/* Test libcfile_system_string_copy_to_narrow_string with memcpy failing
 	 */
@@ -388,7 +388,7 @@ int cfile_test_system_string_copy_to_narrow_string(
 		libcerror_error_free(
 		 &error );
 	}
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) && defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY ) */
 
 	return( 1 );
 
@@ -722,7 +722,7 @@ int cfile_test_system_string_copy_from_narrow_string(
 	libcerror_error_free(
 	 &error );
 
-#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER )
+#if defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) && defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY )
 
 	/* Test libcfile_system_string_copy_from_narrow_string with memcpy failing
 	 */
@@ -753,7 +753,7 @@ int cfile_test_system_string_copy_from_narrow_string(
 		libcerror_error_free(
 		 &error );
 	}
-#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
+#endif /* defined( HAVE_CFILE_TEST_MEMORY ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) && defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY ) */
 
 	return( 1 );
 
