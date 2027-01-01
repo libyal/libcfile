@@ -1,7 +1,7 @@
 /*
  * Library notification functions test program
  *
- * Copyright (C) 2008-2026, Joachim Metz <joachim.metz@gmail.com>
+ * Copyright (C) 2008-2027, Joachim Metz <joachim.metz@gmail.com>
  *
  * Refer to AUTHORS for acknowledgements.
  *
@@ -23,11 +23,7 @@
 #include <file_stream.h>
 #include <types.h>
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __clang__ ) && !defined( __CYGWIN__ )
-#define HAVE_CFILE_TEST_FUNCTION_HOOK	1
-#endif
-
-#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
+#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ )
 #if !defined( __USE_GNU )
 #define __USE_GNU
 #define CFILE_TEST_DEFINITION_GNU
@@ -39,7 +35,7 @@
 #undef __USE_GNU
 #undef CFILE_TEST_DEFINITION_GNU
 #endif
-#endif /* defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) */
+#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) */
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
 #include <stdlib.h>
@@ -50,10 +46,14 @@
 #include "cfile_test_macros.h"
 #include "cfile_test_unused.h"
 
+#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __clang__ ) && !defined( __CYGWIN__ ) && !defined( LIBCFILE_DLL_IMPORT )
+#define HAVE_CFILE_TEST_FUNCTION_HOOK	1
+#endif
+
 #if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
 
-static int (*cfile_test_real_fclose)(FILE *) = NULL;
-int cfile_test_fclose_attempts_before_fail   = -1;
+static int (*cfile_test_real_fclose)( FILE * ) = NULL;
+int cfile_test_fclose_attempts_before_fail     = -1;
 
 /* Custom fclose for testing error cases
  * Returns 0 if successful or EOF on error
@@ -130,9 +130,10 @@ int cfile_test_notify_set_stream(
 	 "error",
 	 error );
 
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
+
 	/* Test error cases
 	 */
-#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
 	result = libcfile_notify_stream_open(
 	          "notify_stream.log",
 	          &error );
@@ -170,6 +171,8 @@ int cfile_test_notify_set_stream(
 		libcerror_error_free(
 		 &error );
 	}
+	/* Close the stream left open by the failed close attempt
+	 */
 	result = libcfile_notify_stream_close(
 	          &error );
 
@@ -187,19 +190,14 @@ int cfile_test_notify_set_stream(
 	return( 1 );
 
 on_error:
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
+	cfile_test_fclose_attempts_before_fail = -1;
+#endif
 	if( error != NULL )
 	{
 		libcerror_error_free(
 		 &error );
 	}
-#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
-	cfile_test_fclose_attempts_before_fail = -1;
-
-	libcfile_notify_stream_close(
-	 NULL );
-
-#endif /* defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) */
-
 	return( 0 );
 }
 
@@ -293,9 +291,10 @@ int cfile_test_notify_stream_close(
 	 "error",
 	 error );
 
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
+
 	/* Test error cases
 	 */
-#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
 	result = libcfile_notify_stream_open(
 	          "notify_stream.log",
 	          &error );
@@ -332,6 +331,8 @@ int cfile_test_notify_stream_close(
 		libcerror_error_free(
 		 &error );
 	}
+	/* Close the stream left open by the failed close attempt
+	 */
 	result = libcfile_notify_stream_close(
 	          &error );
 
@@ -349,19 +350,14 @@ int cfile_test_notify_stream_close(
 	return( 1 );
 
 on_error:
+#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
+	cfile_test_fclose_attempts_before_fail = -1;
+#endif
 	if( error != NULL )
 	{
 		libcerror_error_free(
 		 &error );
 	}
-#if defined( HAVE_CFILE_TEST_FUNCTION_HOOK )
-	cfile_test_fclose_attempts_before_fail = -1;
-
-	libcfile_notify_stream_close(
-	 NULL );
-
-#endif /* defined( HAVE_CFILE_TEST_FUNCTION_HOOK ) */
-
 	return( 0 );
 }
 
@@ -401,4 +397,3 @@ int main(
 on_error:
 	return( EXIT_FAILURE );
 }
-
